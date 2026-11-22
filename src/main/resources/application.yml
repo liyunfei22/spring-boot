@@ -1,0 +1,119 @@
+# =============================================================================
+# 公共配置：所有环境共享的部分放这里，环境差异（数据库地址等）放 application-{profile}.yml
+# 激活方式： java -jar shop.jar --spring.profiles.active=docker   或   环境变量 SPRING_PROFILES_ACTIVE
+# =============================================================================
+server:
+  port: 8090                      # 业务端口（8080 被 java-pro 占用，全项目统一错开）
+  shutdown: graceful              # 优雅停机：等 in-flight 请求处理完再关，配合下面的超时
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+  tomcat:
+    threads:
+      max: 200
+    max-http-form-post-size: 10MB
+    accesslog:
+      enabled: true               # 打开 access log 便于观察请求耗时（学习期很有用）
+      directory: logs
+      pattern: '%t %a "%r" %s %D ms'
+
+spring:
+  application:
+    name: shop
+  profiles:
+    active: local                 # 默认本地开发
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  threads:
+    virtual:
+      enabled: true               # JDK21 虚拟线程：Tomcat 请求线程 + @Async + @Scheduled 都跑虚拟线程
+  jackson:
+    time-zone: GMT+8
+    date-format: yyyy-MM-dd HH:mm:ss
+    default-property-inclusion: non_null   # null 字段不序列化，响应体更干净
+    serialization:
+      write-dates-as-timestamps: false
+  servlet:
+    multipart:
+      max-file-size: 5MB          # 单文件上限（M2 头像上传用）
+      max-request-size: 10MB
+  # ---------------- Flyway：应用启动时自动把 db/migration 下的脚本按版本号执行 ----------------
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true     # 对已存在数据的库也能接管
+    validate-on-migrate: true     # 校验已执行脚本没被篡改（改了历史脚本会启动失败，这是好事）
+    out-of-order: false
+    table: flyway_schema_history
+
+# ---------------- MyBatis-Plus ----------------
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml   # 复杂 SQL 的 XML 放这里
+  type-aliases-package: com.liyf.shop.**.entity
+  configuration:
+    map-underscore-to-camel-case: true            # create_time -> createTime
+    cache-enabled: false                          # 关掉 MP 二级缓存，缓存统一交给 Redis（否则两层缓存会互相骗）
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id                          # 雪花 ID
+      logic-delete-field: deleted                 # 逻辑删除字段名
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+      insert-strategy: not_null                   # null 字段不出现在 INSERT 里，让数据库默认值生效
+      update-strategy: not_null
+
+# ---------------- 管理端点：独立端口，不和业务鉴权纠缠 ----------------
+management:
+  server:
+    port: 8091
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,env,loggers
+  endpoint:
+    health:
+      show-details: always        # 学习期 always；生产应改 when_authorized
+    shutdown:
+      enabled: false              # 不开放远程关机
+  info:
+    env:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+# ---------------- API 文档 ----------------
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
+    display-request-duration: true
+  default-produce-media-type: application/json
+
+# ---------------- 业务自定义配置（M1 会用 @ConfigurationProperties("app") 绑定成类型安全的对象） ----------------
+app:
+  upload:
+    dir: ./data/upload            # 本地文件存储根目录
+    url-prefix: /uploads
+    max-size-mb: 5
+    allowed-extensions: jpg,jpeg,png,webp
+  order:
+    expire-minutes: 15            # 下单后多久未支付自动关单（调成 1 可快速验证 M5 的 job）
+    freight-amount: 8.00          # 固定运费（免运费规则后续再加）
+    free-freight-threshold: 99.00
+  stock:
+    warn-threshold: 10
+  job:
+    timeout-scan-fixed-delay-ms: 30000
+    timeout-scan-batch-size: 200
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: 单体电商下单 —— 现代 Spring Boot Web 工程实战
+    milestone: M0

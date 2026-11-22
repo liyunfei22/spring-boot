@@ -1,0 +1,35 @@
+# =============================================================================
+# docker：应用自身跑在容器里时用的 profile（M6 的 compose.app.yml 会激活它）
+# 关键区别：主机名是 compose 网络里的 service 名，不是 localhost
+# =============================================================================
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://mysql:3306/shop_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    username: root
+    password: root123456
+    hikari:
+      pool-name: ShopHikari
+      maximum-pool-size: 16
+      minimum-idle: 4
+      connection-timeout: 5000
+  data:
+    redis:
+      host: redis
+      port: 6379
+      database: 0
+      timeout: 3s
+      lettuce:
+        pool:
+          enabled: true
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+
+logging:
+  level:
+    root: INFO
+    com.liyf.shop: INFO
+  pattern:
+    # 容器里输出单行纯文本，方便 docker logs / 日志采集
+    console: '%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%t] %-40.40logger{39} : %m%n'

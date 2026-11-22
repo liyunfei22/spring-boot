@@ -1,0 +1,32 @@
+### Maven ###
+target/
+!.mvn/wrapper/maven-wrapper.jar
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+
+### 运行期产物 ###
+logs/
+data/
+*.log
+
+### IDE ###
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+### macOS ###
+.DS_Store
+
+### 敏感信息：绝不入库 ###
+application-secret.yml
+.env

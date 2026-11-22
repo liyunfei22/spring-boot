@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  项目级 Maven settings（仅供本学习项目使用，不含任何凭据）
+
+  为什么需要它：
+    本机 ~/.m2/settings.xml 的镜像指向公司内网 Nexus(maven.daojia-inc.com:8058)。
+    实测该 Nexus 对大体积 maven-metadata.xml 与部分 artifact 会 "failed to respond"
+    （curl 直连能通，Maven 的 HTTP 客户端不通），导致构建随机卡死/失败。
+    本项目是纯公网依赖的学习项目，改走阿里云公共仓更稳更快，且不影响公司项目的配置。
+
+  生效方式：
+    .mvn/maven.config 里写了 `-s .mvn/settings.xml`，
+    所以在本项目根目录下执行 ./mvnw xxx 会自动带上，无需手工加参数。
+    IntelliJ IDEA 也会读取 .mvn/maven.config。
+
+  注意：localRepository 不写，继续复用默认的 ~/.m2/repository，
+        这样公司项目已经下载过的依赖不会重复下载。
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
+
+    <mirrors>
+        <mirror>
+            <id>aliyun-public</id>
+            <name>阿里云公共仓库（central + jcenter 代理）</name>
+            <url>https://maven.aliyun.com/repository/public</url>
+            <mirrorOf>*</mirrorOf>
+        </mirror>
+    </mirrors>
+
+    <profiles>
+        <profile>
+            <id>aliyun</id>
+            <repositories>
+                <repository>
+                    <id>aliyun-central</id>
+                    <url>https://maven.aliyun.com/repository/central</url>
+                    <releases><enabled>true</enabled></releases>
+                    <snapshots><enabled>false</enabled></snapshots>
+                </repository>
+            </repositories>
+            <pluginRepositories>
+                <pluginRepository>
+                    <id>aliyun-plugin</id>
+                    <url>https://maven.aliyun.com/repository/public</url>
+                    <releases><enabled>true</enabled></releases>
+                    <snapshots><enabled>false</enabled></snapshots>
+                </pluginRepository>
+            </pluginRepositories>
+        </profile>
+    </profiles>
+
+    <activeProfiles>
+        <activeProfile>aliyun</activeProfile>
+    </activeProfiles>
+</settings>
