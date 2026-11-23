@@ -30,17 +30,22 @@
 
 ## 快速开始
 
+基础设施（MySQL 8.4 + Redis 7.4）由 `docker-compose.yml` 提供，应用仍在本机跑（JDK 21 + Maven wrapper）。
+
 ```bash
-# 0) 前置：Docker Desktop 已启动（本项目用容器提供 MySQL/Redis）
+# 0) 前置：Docker Desktop 已启动（必须在 GUI 里点开，命令行 open -a Docker 可能拉不起引擎）
 open -a Docker
 
-# 1) 拉起基础设施并等待健康检查通过
-./up.sh
+# 1) 拉起基础设施（首次会拉镜像 + 执行 docker/mysql/init/01-init.sql 建库）
+docker compose up -d
 
-# 2) 启动应用（Flyway 会自动建表 + 灌种子数据）
+# 2) 等到两个服务都是 healthy（mysql 首次初始化约 20~40s）
+docker compose ps
+
+# 3) 启动应用（Flyway 会自动建表 + 灌种子数据）
 ./mvnw spring-boot:run
 
-# 3) 验收
+# 4) 验收
 #   Swagger UI : http://localhost:8090/swagger-ui.html
 #   冒烟探针   : http://localhost:8090/api/v1/ping   （一次请求验证 MySQL + Flyway + Redis）
 #   健康检查   : http://localhost:8091/actuator/health
@@ -50,13 +55,26 @@ open -a Docker
 ./mvnw test
 
 # 其它基础设施操作
-./up.sh status   # 查看容器状态
-./up.sh down     # 停止（保留数据）
-./up.sh clean    # 停止并删数据卷（下次启动重新 Flyway 建表）
+docker compose ps                # 查看容器状态与健康度
+docker compose logs -f mysql     # 看数据库日志（等 "ready for connections"）
+docker compose down              # 停止（保留数据卷）
+docker compose down -v           # 停止并删数据卷（下次启动重新 Flyway 建表）
 ```
 
-数据库连接信息：`localhost:3308`，`root / root123456`，库 `shop_db`（测试库 `shop_test`）。
+端口预检（compose 起不来时先看是不是被本机残留实例占了）：
+
+```bash
+lsof -nP -iTCP:3308 -sTCP:LISTEN
+lsof -nP -iTCP:6381 -sTCP:LISTEN
+```
+
+### 连接信息
+
+数据库：`localhost:3308`，`root / root123456`，库 `shop_db`（测试库 `shop_test`）。
 Redis：`localhost:6381`，无密码，db0。
+
+> 建表不归 compose 管：`docker/mysql/init/01-init.sql` 只建库，13 张业务表由应用启动时的 **Flyway** 建。
+> 所以「容器起来了但库里没表」是正常的——把应用跑起来即可。
 
 ## 目录结构
 
@@ -64,7 +82,6 @@ Redis：`localhost:6381`，无密码，db0。
 spring-boot/
 ├── pom.xml                      # 单模块；只放当前里程碑需要的依赖，逐阶段增补
 ├── docker-compose.yml           # mysql:8.4(3308) + redis:7.4(6381)
-├── up.sh                        # 一键起中间件 + 健康等待 + 端口预检
 ├── docker/mysql/init/01-init.sql# 只建库；建表交给 Flyway
 ├── docs/architecture.md         # 版本矩阵、表设计、并发与一致性方案、坑清单
 └── src
@@ -91,7 +108,7 @@ spring-boot/
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| **M0** | 工程骨架 + 基础设施 + Flyway 13 表 + Swagger + 冒烟探针 | 🚧 进行中 |
+| **M0** | 工程骨架 + 基础设施 + Flyway 13 表 + Swagger + 冒烟探针 | ✅ 完成 |
 | **M1** | 横切地基：统一响应 R / 错误码 / 全局异常 / BaseEntity + 自动填充 / traceId / 日志 / AppProperties / MapStruct | ⬜ |
 | **M2** | 注册登录 / JWT 双 token / Redis 黑名单 + refresh 轮换 / 登录失败锁定 / 权限码 + `@PreAuthorize` / 头像上传 | ⬜ |
 | **M3** | 分类树 / 商品分页查询 / 详情缓存（Cache-Aside + 延迟双删 + 空值缓存）/ ADMIN 商品 CRUD / 库存调整 / CSV 导出 | ⬜ |
@@ -101,21 +118,28 @@ spring-boot/
 
 每个里程碑的验收标准见 [`docs/architecture.md`](docs/architecture.md)。
 
-## M0 验收清单
+## M0 验收清单（已全部通过）
 
-- [ ] `./up.sh` 输出 `✅ 全部就绪`，`docker compose ps` 两个容器都是 `healthy`
-- [ ] `./mvnw spring-boot:run` 启动成功，日志里能看到 Flyway 执行 `V1__init.sql`、`V2__seed.sql`
-- [ ] `curl localhost:8090/api/v1/ping` 返回 `status: UP`，`tableCount: 14`（13 张业务表 + `flyway_schema_history`）、`productCount: 8`
-- [ ] `http://localhost:8090/swagger-ui.html` 能看到「00-健康探针」分组
-- [ ] `curl localhost:8091/actuator/health` 返回 `{"status":"UP"}`，其中包含 db 与 redis 两个组件
-- [ ] `./mvnw test` 全绿（SmokeTest 校验 JDK 版本与 Flyway 脚本契约）
+- [x] 基础设施就绪：`docker compose up -d`，两个服务 `healthy`，3308/6381 可连
+- [x] 应用启动成功，日志里能看到 Flyway `Migrating schema shop_db to version "1 - init"` / `"2 - seed"` → `Successfully applied 2 migrations`
+- [x] `curl localhost:8090/api/v1/ping` 返回 `status: UP`，`tableCount: 14`（13 张业务表 + `flyway_schema_history`）、`productCount: 8`、Redis 读写回环成功
+- [x] `http://localhost:8090/swagger-ui.html` → 302 到 `/swagger-ui/index.html`（200），能看到「00-健康探针」分组
+- [x] `curl localhost:8091/actuator/health` 返回 `{"status":"UP"}`，components 里含 `db`(MySQL 8.4) 与 `redis`(7.4)
+- [x] `curl localhost:8091/actuator/prometheus` 有指标，且包含 `http_server_requests_seconds_count{uri="/api/v1/ping"}`
+- [x] `./mvnw test` 全绿（SmokeTest 4 项）
+- [x] `SELECT * FROM shop_db.flyway_schema_history` → 2 行，`success=1`
+
+启动耗时参考：**1.8s**（M1 之后会逐步变长，可以留意每个里程碑增加了多少）。
 
 ## 常见坑（踩过的都记在这里）
 
 | 现象 | 原因 / 解法 |
 |---|---|
-| `docker: command not found` | Docker Desktop 的 CLI 没进 PATH；用 `/Applications/Docker.app/Contents/Resources/bin/docker`，或在 Docker Desktop 设置里勾选 "Install CLI tools in system PATH"。`up.sh` 已自动探测多个路径。 |
-| `./up.sh` 报守护进程未运行 | Docker Desktop 必须在 GUI 里启动过（首次启动要接受条款）。`open -a Docker` 有时拉不起来，手点图标。 |
+| `docker: command not found` | Docker Desktop 的 CLI 没进 PATH；用 `/Applications/Docker.app/Contents/Resources/bin/docker`，或在 Docker Desktop 设置里勾选 "Install CLI tools in system PATH"。 |
+| `Cannot connect to the Docker daemon` | Docker Desktop 必须在 GUI 里启动过（首次启动要接受条款）。`open -a Docker`、`open -b com.docker.docker`、`docker desktop start` 在无 GUI 的会话里都拉不起引擎（backend 日志反复 `context done` 自杀）→ 手点图标，等鲸鱼图标停止闪动再执行 compose。 |
+| `error getting credentials - err: exec: "docker-credential-osxkeychain": executable file not found in $PATH` | `~/.docker/config.json` 里写了 `"credsStore": "osxkeychain"`，但该 helper 在 PATH 上只有断链（卸了 OrbStack 后 `/usr/local/bin/docker-credential-osxkeychain` 指向不存在的路径）。修法二选一：`sudo ln -sf /Applications/Docker.app/Contents/Resources/bin/docker-credential-osxkeychain /usr/local/bin/docker-credential-osxkeychain`，或把 config.json 里的 `credsStore` 行删掉（拉公共镜像不需要凭证）。 |
+| `Bind for 0.0.0.0:3308 failed: port is already allocated` | 3308/6381 被本机残留进程占用（历史上曾用 brew 起过一套实例）。`lsof -nP -iTCP:3308 -sTCP:LISTEN` 拿到 PID 后 `kill <pid>`，再 `docker compose up -d`。 |
+| mysql 容器一直 `health: starting` / 连不上 | 首次初始化数据卷需 20~40s，`docker compose logs mysql` 看到 `ready for connections` 才算就绪；`start_period: 30s` 内的失败不计入 retries。 |
 | Flyway `Unsupported Database: MySQL` | 少了 `flyway-mysql` 依赖。 |
 | 时间差 8 小时 | MySQL 容器没设 `--default-time-zone=+08:00`，或 JDBC URL 缺 `serverTimezone=Asia/Shanghai`。 |
 | `mvn` 卡在 `Downloading ...maven-metadata.xml` | 本机 `~/.m2/settings.xml` 的镜像指向公司内网 Nexus，首次解析插件前缀要拉一堆大 metadata，属正常慢；等它跑完或用 `-o` 离线。 |

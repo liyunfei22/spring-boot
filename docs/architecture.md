@@ -1,6 +1,6 @@
 # shop 架构与实施说明
 
-> 本文档随里程碑增量更新。当前进度：**M0**。
+> 本文档随里程碑增量更新。当前进度：**M0 已完成并验收通过**。
 
 ## 1. 设计定位
 
@@ -41,6 +41,24 @@
 | Redis | localhost:6381 → 容器 6379 | 无密码，db0，AOF 开启，maxmemory 512MB + allkeys-lru |
 | 上传目录 | `./data/upload` | 通过 `/uploads/**` 静态映射对外 |
 | 日志 | `./logs/` | Tomcat access log + 应用日志 |
+
+### 3.1 基础设施：统一走 Docker Compose
+
+| 项 | 值 |
+|---|---|
+| MySQL | 容器 mysql:**8.4**，宿主 3308 → 容器 3306 |
+| Redis | 容器 redis:**7.4**，宿主 6381 → 容器 6379 |
+| 数据位置 | docker volume `shop-mysql-data` / `shop-redis-data`（`docker compose down -v` 才会删） |
+| 隔离方式 | 容器天然隔离 + 端口与本机其它项目（3306/3307、6379/6380）错开 |
+| 建库 | `docker/mysql/init/01-init.sql`，仅首次（数据卷为空）执行，只建 `shop_db` / `shop_test` |
+| 建表 | 应用启动时的 **Flyway**（13 张表 + 种子数据），不归 compose 管 |
+| 健康检查 | mysql: `mysqladmin ping`，redis: `redis-cli ping`；`start_period` 30s，首次初始化约 20~40s |
+
+应用本身仍在宿主跑（`./mvnw spring-boot:run`，profile 默认 `local`，连 `localhost:3308/6381`）；
+把应用也装进容器（多阶段 Dockerfile + `compose.app.yml`，激活 `application-docker.yml` 走 service 名互访）是 **M6** 的目标。
+
+> 历史备注：曾用 brew 在宿主上起过一套等价实例（`up-local.sh`，MySQL 9.6 / Redis 8.10，数据在项目内 `./data/`），
+> 脚本已移除，统一走 compose，避免两套基础设施版本漂移与端口互打。
 
 ## 4. 数据模型（13 张表，V1__init.sql）
 
@@ -126,7 +144,7 @@ TTL 30min + 随机抖动（防雪崩），空值缓存 60s（防穿透），key 
 
 | 阶段 | 验收 |
 |---|---|
-| **M0** | `./up.sh` 两容器 healthy；应用启动且 Flyway 执行 V1/V2；`/api/v1/ping` 返回 `UP` 且 `tableCount=14`、`productCount=8`；Swagger UI 可访问；`8091/actuator/health` UP（含 db、redis）；`./mvnw test` 全绿 |
+| **M0** ✅ | 已通过：3308/6381 可连；Flyway 应用 V1/V2（`flyway_schema_history` 2 行 success=1）；`/api/v1/ping` 返回 `UP` 且 `tableCount=14`、`productCount=8`、Redis 读写回环成功；Swagger UI 200；`8091/actuator/health` UP（db + redis 组件）；`/actuator/prometheus` 有 `http_server_requests_seconds_count{uri="/api/v1/ping"}`；`./mvnw test` 4/4 绿；启动耗时 1.8s |
 | **M1** | 三类异常（参数非法 / 业务异常 / 未捕获）都返回统一 `R` 结构且带 traceId；一次请求的多条日志能用同一 traceId 串起；`create_time/update_time/create_by` 自动填充生效 |
 | **M2** | USER 访问 `/admin/**` → 403 JSON；logout 后旧 access token 立即失效；refresh 轮换后旧 refresh 失效；连续 5 次错密锁 10 分钟；头像上传后 `/uploads/...` 可访问 |
 | **M3** | 改商品后首次 GET miss、二次 hit；分页/排序/关键字正确；下架商品不出现在 C 端列表；CSV 导出中文不乱码；无权限写操作 403 |

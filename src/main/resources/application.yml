@@ -22,7 +22,7 @@ spring:
   application:
     name: shop
   profiles:
-    active: local                 # 默认本地开发
+    active: docker                 # 默认本地开发
   lifecycle:
     timeout-per-shutdown-phase: 20s
   threads:
