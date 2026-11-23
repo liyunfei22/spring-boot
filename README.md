@@ -30,8 +30,13 @@
 
 ## 快速开始
 
+基础设施有**两条等价路线**，二选一即可。两者的端口(3308/6381)、账号(root/root123456)、库名(shop_db/shop_test) 完全一致，
+所以 `application-local.yml` 不需要任何改动，可以随时互换。
+
+### 路线 A：Docker（首选，与生产一致）
+
 ```bash
-# 0) 前置：Docker Desktop 已启动（本项目用容器提供 MySQL/Redis）
+# 0) 前置：Docker Desktop 已启动（必须在 GUI 里点开，命令行 open -a Docker 可能拉不起引擎）
 open -a Docker
 
 # 1) 拉起基础设施并等待健康检查通过
@@ -55,7 +60,27 @@ open -a Docker
 ./up.sh clean    # 停止并删数据卷（下次启动重新 Flyway 建表）
 ```
 
-数据库连接信息：`localhost:3308`，`root / root123456`，库 `shop_db`（测试库 `shop_test`）。
+### 路线 B：本机原生实例（Docker 不可用时的等价替代）
+
+用 brew 已装的 MySQL/Redis 在 **3308 / 6381** 上各起一套**独立实例**（`--no-defaults` + 独立 datadir，
+与本机 java-pro 在用的 3306/6379 服务完全隔离），数据落在项目内 `./data/`（已 gitignore）。
+
+```bash
+./up-local.sh          # 起 MySQL(3308) + Redis(6381)，首次会自动 initialize + 建库
+./mvnw spring-boot:run # 或直接在 IDEA 里 Run ShopApplication
+
+./up-local.sh status   # 查看状态
+./up-local.sh down     # 停止（保留数据）
+./up-local.sh clean    # 停止并删除 ./data（下次重新初始化 + Flyway 重建表）
+```
+
+与路线 A 的唯一差异：MySQL 是本机 brew 的 **9.6**（compose 里是 8.4），启动时 Flyway 会打一条
+`Flyway upgrade recommended: MySQL 9.6 is newer than this version of Flyway` 的 **WARN**——不影响使用，
+只是说明该版本组合未被官方测试过。M6 做 Testcontainers 时仍会用 8.4 镜像，与生产对齐。
+
+### 连接信息（两条路线相同）
+
+数据库：`localhost:3308`，`root / root123456`，库 `shop_db`（测试库 `shop_test`）。
 Redis：`localhost:6381`，无密码，db0。
 
 ## 目录结构
@@ -91,7 +116,7 @@ spring-boot/
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| **M0** | 工程骨架 + 基础设施 + Flyway 13 表 + Swagger + 冒烟探针 | 🚧 进行中 |
+| **M0** | 工程骨架 + 基础设施 + Flyway 13 表 + Swagger + 冒烟探针 | ✅ 完成 |
 | **M1** | 横切地基：统一响应 R / 错误码 / 全局异常 / BaseEntity + 自动填充 / traceId / 日志 / AppProperties / MapStruct | ⬜ |
 | **M2** | 注册登录 / JWT 双 token / Redis 黑名单 + refresh 轮换 / 登录失败锁定 / 权限码 + `@PreAuthorize` / 头像上传 | ⬜ |
 | **M3** | 分类树 / 商品分页查询 / 详情缓存（Cache-Aside + 延迟双删 + 空值缓存）/ ADMIN 商品 CRUD / 库存调整 / CSV 导出 | ⬜ |
@@ -101,21 +126,27 @@ spring-boot/
 
 每个里程碑的验收标准见 [`docs/architecture.md`](docs/architecture.md)。
 
-## M0 验收清单
+## M0 验收清单（已全部通过）
 
-- [ ] `./up.sh` 输出 `✅ 全部就绪`，`docker compose ps` 两个容器都是 `healthy`
-- [ ] `./mvnw spring-boot:run` 启动成功，日志里能看到 Flyway 执行 `V1__init.sql`、`V2__seed.sql`
-- [ ] `curl localhost:8090/api/v1/ping` 返回 `status: UP`，`tableCount: 14`（13 张业务表 + `flyway_schema_history`）、`productCount: 8`
-- [ ] `http://localhost:8090/swagger-ui.html` 能看到「00-健康探针」分组
-- [ ] `curl localhost:8091/actuator/health` 返回 `{"status":"UP"}`，其中包含 db 与 redis 两个组件
-- [ ] `./mvnw test` 全绿（SmokeTest 校验 JDK 版本与 Flyway 脚本契约）
+- [x] 基础设施就绪：`./up.sh`（Docker）或 `./up-local.sh`（本机实例），3308/6381 可连
+- [x] 应用启动成功，日志里能看到 Flyway `Migrating schema shop_db to version "1 - init"` / `"2 - seed"` → `Successfully applied 2 migrations`
+- [x] `curl localhost:8090/api/v1/ping` 返回 `status: UP`，`tableCount: 14`（13 张业务表 + `flyway_schema_history`）、`productCount: 8`、Redis 读写回环成功
+- [x] `http://localhost:8090/swagger-ui.html` → 302 到 `/swagger-ui/index.html`（200），能看到「00-健康探针」分组
+- [x] `curl localhost:8091/actuator/health` 返回 `{"status":"UP"}`，components 里含 `db`(MySQL) 与 `redis`(8.10.0)
+- [x] `curl localhost:8091/actuator/prometheus` 有指标，且包含 `http_server_requests_seconds_count{uri="/api/v1/ping"}`
+- [x] `./mvnw test` 全绿（SmokeTest 4 项）
+- [x] `SELECT * FROM shop_db.flyway_schema_history` → 2 行，`success=1`
+
+启动耗时参考：**1.8s**（M1 之后会逐步变长，可以留意每个里程碑增加了多少）。
 
 ## 常见坑（踩过的都记在这里）
 
 | 现象 | 原因 / 解法 |
 |---|---|
 | `docker: command not found` | Docker Desktop 的 CLI 没进 PATH；用 `/Applications/Docker.app/Contents/Resources/bin/docker`，或在 Docker Desktop 设置里勾选 "Install CLI tools in system PATH"。`up.sh` 已自动探测多个路径。 |
-| `./up.sh` 报守护进程未运行 | Docker Desktop 必须在 GUI 里启动过（首次启动要接受条款）。`open -a Docker` 有时拉不起来，手点图标。 |
+| `./up.sh` 报守护进程未运行 | Docker Desktop 必须在 GUI 里启动过（首次启动要接受条款）。`open -a Docker`、`open -b com.docker.docker`、`docker desktop start` 在无 GUI 的会话里都拉不起引擎（backend 日志反复 `context done` 自杀）→ 手点图标，或直接用 `./up-local.sh` 走路线 B。 |
+| Flyway WARN: `MySQL 9.6 is newer than this version of Flyway` | 路线 B 用本机 brew MySQL 9.6，而 Flyway 11.7.2 官方测到 8.1。仅告警，功能正常；介意就切路线 A（mysql:8.4）。 |
+| 第二个 mysqld 起不来 / 端口串台 | 本机已有 brew 服务在 3306+33060，`up-local.sh` 用 `--no-defaults --mysqlx=OFF --port=3308 --socket=./data/mysql.sock` 与它隔离；不要去掉 `--no-defaults`，否则会读到 `/opt/homebrew/etc/my.cnf` 里的 datadir。 |
 | Flyway `Unsupported Database: MySQL` | 少了 `flyway-mysql` 依赖。 |
 | 时间差 8 小时 | MySQL 容器没设 `--default-time-zone=+08:00`，或 JDBC URL 缺 `serverTimezone=Asia/Shanghai`。 |
 | `mvn` 卡在 `Downloading ...maven-metadata.xml` | 本机 `~/.m2/settings.xml` 的镜像指向公司内网 Nexus，首次解析插件前缀要拉一堆大 metadata，属正常慢；等它跑完或用 `-o` 离线。 |

@@ -1,6 +1,6 @@
 # shop 架构与实施说明
 
-> 本文档随里程碑增量更新。当前进度：**M0**。
+> 本文档随里程碑增量更新。当前进度：**M0 已完成并验收通过**。
 
 ## 1. 设计定位
 
@@ -41,6 +41,20 @@
 | Redis | localhost:6381 → 容器 6379 | 无密码，db0，AOF 开启，maxmemory 512MB + allkeys-lru |
 | 上传目录 | `./data/upload` | 通过 `/uploads/**` 静态映射对外 |
 | 日志 | `./logs/` | Tomcat access log + 应用日志 |
+
+### 3.1 基础设施的两条等价路线
+
+| | 路线 A：`./up.sh`（Docker） | 路线 B：`./up-local.sh`（本机实例） |
+|---|---|---|
+| MySQL | 容器 mysql:**8.4** | brew mysqld **9.6**，`--no-defaults` 独立实例 |
+| Redis | 容器 redis:**7.4** | brew redis-server **8.10** |
+| 数据位置 | docker volume `shop-mysql-data` | 项目内 `./data/mysql`、`./data/redis`（gitignore） |
+| 隔离方式 | 容器天然隔离 | 独立 datadir + 独立 socket + 错开端口，不碰本机 3306/6379 的 java-pro 服务 |
+| 对外表现 | **完全一致**：3308 / 6381、root/root123456、shop_db + shop_test | 同左，故 `application-local.yml` 无需改动 |
+| 副作用 | 无 | Flyway 对 MySQL 9.6 打一条 "upgrade recommended" WARN（仅告警） |
+
+当前状态：**Docker Desktop 引擎在本机无法从命令行拉起**（backend 反复 `context done`，需 GUI 交互），
+M0 验收是走路线 B 完成的。M6 的 Testcontainers 与 Dockerfile 必须有可用的 Docker 引擎，届时需先修好 Docker Desktop。
 
 ## 4. 数据模型（13 张表，V1__init.sql）
 
@@ -126,7 +140,7 @@ TTL 30min + 随机抖动（防雪崩），空值缓存 60s（防穿透），key 
 
 | 阶段 | 验收 |
 |---|---|
-| **M0** | `./up.sh` 两容器 healthy；应用启动且 Flyway 执行 V1/V2；`/api/v1/ping` 返回 `UP` 且 `tableCount=14`、`productCount=8`；Swagger UI 可访问；`8091/actuator/health` UP（含 db、redis）；`./mvnw test` 全绿 |
+| **M0** ✅ | 已通过：3308/6381 可连；Flyway 应用 V1/V2（`flyway_schema_history` 2 行 success=1）；`/api/v1/ping` 返回 `UP` 且 `tableCount=14`、`productCount=8`、Redis 读写回环成功；Swagger UI 200；`8091/actuator/health` UP（db + redis 组件）；`/actuator/prometheus` 有 `http_server_requests_seconds_count{uri="/api/v1/ping"}`；`./mvnw test` 4/4 绿；启动耗时 1.8s |
 | **M1** | 三类异常（参数非法 / 业务异常 / 未捕获）都返回统一 `R` 结构且带 traceId；一次请求的多条日志能用同一 traceId 串起；`create_time/update_time/create_by` 自动填充生效 |
 | **M2** | USER 访问 `/admin/**` → 403 JSON；logout 后旧 access token 立即失效；refresh 轮换后旧 refresh 失效；连续 5 次错密锁 10 分钟；头像上传后 `/uploads/...` 可访问 |
 | **M3** | 改商品后首次 GET miss、二次 hit；分页/排序/关键字正确；下架商品不出现在 C 端列表；CSV 导出中文不乱码；无权限写操作 403 |
