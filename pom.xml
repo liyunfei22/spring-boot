@@ -35,6 +35,12 @@
         <mybatis-plus.version>3.5.18</mybatis-plus.version>
         <!-- springdoc 2.x 对应 Boot 3.x；3.x 是给 Boot 4 的，选错会启动即报 NoSuchMethod -->
         <springdoc.version>2.10.1</springdoc.version>
+        <!-- MapStruct：DTO/实体互转，版本与 Boot BOM 无关需显式定版（architecture 版本矩阵 1.6.3） -->
+        <mapstruct.version>1.6.3</mapstruct.version>
+        <!-- Lombok + MapStruct 共存的绑定器，缺了会生成不出实现（坑清单已记） -->
+        <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
+        <!-- JWT：jjwt 0.13.x（architecture 版本矩阵 0.13.0，Security 6 生态当前线） -->
+        <jjwt.version>0.13.0</jjwt.version>
     </properties>
 
     <dependencies>
@@ -54,11 +60,41 @@
             <artifactId>spring-boot-starter-aop</artifactId>
         </dependency>
 
+        <!-- ============ 安全（M2） ============ -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <!-- JWT：api 编译期，impl/jackson 运行期（0.12+ 的 API 才匹配 Security 6） -->
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+            <version>${jjwt.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+
         <!-- ============ 数据层 ============ -->
         <!-- MyBatis-Plus：注意 artifactId 带 spring-boot3，普通 mybatis-plus-boot-starter 是给 Boot 2 的 -->
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+            <version>${mybatis-plus.version}</version>
+        </dependency>
+        <!-- MP 3.5.9+ 把分页等 JSqlParser 插件拆到独立模块，必须显式引入，否则 PaginationInnerInterceptor 找不到 -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-jsqlparser</artifactId>
             <version>${mybatis-plus.version}</version>
         </dependency>
         <dependency>
@@ -105,6 +141,14 @@
             <version>${springdoc.version}</version>
         </dependency>
 
+        <!-- ============ 对象映射 ============ -->
+        <!-- MapStruct：编译期生成 DTO/实体转换，比手写/BeanUtils 快且能在编译期报错 -->
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+            <version>${mapstruct.version}</version>
+        </dependency>
+
         <!-- ============ 开发期工具 ============ -->
         <dependency>
             <groupId>org.projectlombok</groupId>
@@ -123,6 +167,22 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Testcontainers（版本由 Boot BOM 管理 1.21.x）：集成测试拉真实 MySQL/Redis -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>mysql</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -156,11 +216,57 @@
                             <artifactId>lombok</artifactId>
                             <version>${lombok.version}</version>
                         </path>
+                        <!-- 顺序不能乱：lombok 在前，binding 在最后，否则 Lombok/MapStruct 生成代码会互相覆盖 -->
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>${mapstruct.version}</version>
+                        </path>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok-mapstruct-binding</artifactId>
+                            <version>${lombok-mapstruct-binding.version}</version>
+                        </path>
                     </annotationProcessorPaths>
                     <compilerArgs>
                         <arg>-parameters</arg> <!-- 保留方法参数名，MyBatis/Spring 反射与错误信息更友好 -->
                     </compilerArgs>
                 </configuration>
+            </plugin>
+
+            <!-- JaCoCo：覆盖率报告，verify 时生成 target/site/jacoco -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.12</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- failsafe：跑 *IT 集成测试（Testcontainers），与 surefire 的 *Test 单测分层 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

@@ -75,6 +75,13 @@ management:
   endpoint:
     health:
       show-details: always        # 学习期 always；生产应改 when_authorized
+      access: unrestricted
+    info:
+      access: unrestricted
+    metrics:
+      access: unrestricted        # 否则加了 Security 后 /actuator/prometheus 会 401
+    prometheus:
+      access: unrestricted
     shutdown:
       enabled: false              # 不开放远程关机
   info:
@@ -111,6 +118,12 @@ app:
   job:
     timeout-scan-fixed-delay-ms: 30000
     timeout-scan-batch-size: 200
+
+# ---------------- JWT（M2）：HS256 签名。secret 仅学习用途，生产必须环境变量注入 ----------------
+jwt:
+  secret: "shop-dev-secret-key-for-json-webtoken-hs256-signing-2026"
+  access-token-minutes: 30
+  refresh-token-days: 7
 
 info:
   app:

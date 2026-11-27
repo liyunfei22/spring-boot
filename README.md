@@ -11,7 +11,7 @@
 | 框架 | Spring Boot **3.5.16** · Web MVC · Validation · AOP |
 | 数据 | MySQL 8.4 · MyBatis-Plus 3.5.18 · Flyway（版本化建表） |
 | 缓存 | Redis 7.4 · Lettuce 连接池 · Spring Cache |
-| 安全（M2） | Spring Security 6 · JWT 双 token（HS256）· 角色→权限码静态映射 |
+| 安全 | Spring Security 6 · JWT 双 token（HS256）· 角色→权限码静态映射 |
 | 文档 | springdoc-openapi 2.10.1（Swagger UI） |
 | 可观测 | Actuator · Micrometer + Prometheus · traceId(MDC) · 结构化日志 |
 | 测试 | JUnit 5 · Mockito · @WebMvcTest 切片 · Testcontainers（MySQL/Redis） |
@@ -92,11 +92,12 @@ spring-boot/
 ├── up.sh                        # 一键起中间件 + 健康等待 + 端口预检
 ├── docker/mysql/init/01-init.sql# 只建库；建表交给 Flyway
 ├── docs/architecture.md         # 版本矩阵、表设计、并发与一致性方案、坑清单
+├── docs/mysql-table-design-spec.md # 公司《Mysql 表设计规范》本地副本（DDL 唯一准绳）
 └── src
     ├── main
     │   ├── java/com/liyf/shop
     │   │   ├── ShopApplication.java
-    │   │   ├── common/          # R / 错误码 / 异常 / BaseEntity …（M1 起填充）
+    │   │   ├── common/          # R / 错误码 / 异常 / BaseEntity / context / web …（M1 已实现）
     │   │   ├── config/          # MyBatis-Plus / Redis / Security / OpenAPI …
     │   │   ├── security/        # JWT 与鉴权（M2）
     │   │   ├── user|product|cart|order|payment|notification/   # 业务模块，模块内再分层
@@ -117,12 +118,12 @@ spring-boot/
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | **M0** | 工程骨架 + 基础设施 + Flyway 13 表 + Swagger + 冒烟探针 | ✅ 完成 |
-| **M1** | 横切地基：统一响应 R / 错误码 / 全局异常 / BaseEntity + 自动填充 / traceId / 日志 / AppProperties / MapStruct | ⬜ |
-| **M2** | 注册登录 / JWT 双 token / Redis 黑名单 + refresh 轮换 / 登录失败锁定 / 权限码 + `@PreAuthorize` / 头像上传 | ⬜ |
-| **M3** | 分类树 / 商品分页查询 / 详情缓存（Cache-Aside + 延迟双删 + 空值缓存）/ ADMIN 商品 CRUD / 库存调整 / CSV 导出 | ⬜ |
-| **M4** | 购物车 / 结算预览 / 幂等下单（原子锁库存 + 快照 + 状态机 + 事务事件 + 异步通知）/ mock 支付 / 发货收货 | ⬜ |
-| **M5** | 超时关单 job / 库存对账 job / 业务指标 / Actuator 独立端口 / 优雅停机 | ⬜ |
-| **M6** | 三层测试补全 + JaCoCo / 多阶段 Dockerfile / compose.app 一键起 / 文档收尾 | ⬜ |
+| **M1** | 横切地基：统一响应 R / 错误码 / 全局异常 / BaseEntity + 自动填充 / traceId / 日志 / AppProperties / MapStruct | ✅ 完成 |
+| **M2** | 注册登录 / JWT 双 token / Redis 黑名单 + refresh 轮换 / 登录失败锁定 / 权限码 + `@PreAuthorize` / 头像上传 | ✅ 完成 |
+| **M3** | 分类树 / 商品分页查询 / 详情缓存（Cache-Aside + 延迟双删 + 空值缓存）/ ADMIN 商品 CRUD / 库存调整 / CSV 导出 | ✅ 完成 |
+| **M4** | 购物车 / 结算预览 / 幂等下单（原子锁库存 + 快照 + 状态机 + 事务事件 + 异步通知）/ mock 支付 / 发货收货 | ✅ 完成 |
+| **M5** | 超时关单 job / 库存对账 job / 业务指标 / Actuator 独立端口 / 优雅停机 | ✅ 完成 |
+| **M6** | 三层测试补全 + JaCoCo / 多阶段 Dockerfile / compose.app 一键起 / 文档收尾 | ✅ 完成 |
 
 每个里程碑的验收标准见 [`docs/architecture.md`](docs/architecture.md)。
 
@@ -138,6 +139,82 @@ spring-boot/
 - [x] `SELECT * FROM shop_db.flyway_schema_history` → 2 行，`success=1`
 
 启动耗时参考：**1.8s**（M1 之后会逐步变长，可以留意每个里程碑增加了多少）。
+
+## M1 验收清单（已全部通过）
+
+- [x] 三类异常统一返回 `R` 结构（`code/message/data/traceId`）：
+  - 参数非法（`@Valid` 校验失败）→ HTTP 400 + `code=400`
+  - 业务异常（`BizException`）→ HTTP 200 + `code=1000`
+  - 未捕获异常 → HTTP 500 + `code=500`
+- [x] 每个请求唯一 traceId 写入 MDC、回写 `X-Trace-Id` 响应头；日志 `%X{traceId}` 能把同一请求的多条日志串起
+- [x] `create_time/update_time/create_by/update_by` 由 `MyMetaObjectHandler` 自动填充（未登录操作人填 `0`）
+- [x] Long（雪花 ID）在 JSON 里序列化为字符串，避免前端 `2^53` 精度丢失
+- [x] `./mvnw test` 全绿：**14 项**（Smoke 4 + 异常 3 + traceId 2 + 填充 4 + AppProperties 1）
+
+新增测试：`GlobalExceptionHandlerTest`、`TraceIdFilterTest`、`MyMetaObjectHandlerTest`、`AppPropertiesTest`。
+
+## M2 验收清单（已全部通过）
+
+> 本阶段必须端到端验证，走 `./up-local.sh` + 真实 MySQL/Redis，单测覆盖不了「logout 后旧 token 失效」这类跨请求行为。
+
+- [x] USER 访问 `/api/v1/admin/**` → 403 JSON（`code=403 / 无访问权限`）；ADMIN → 200
+- [x] 无 token 访问受保护接口 → 401 JSON（`code=401`）
+- [x] logout 后旧 access 立即失效（再访问 `/users/me` 返回 401）
+- [x] refresh 轮换：首次换新成功，旧 refresh 重放 → `code=1000 / refresh token 无效或已过期`
+- [x] 连续 5 次错密 → 第 6 次返回「账号已锁定 10 分钟」
+- [x] 头像上传成功，返回 `/uploads/...` 且该路径可访问（200，`WebConfig` 静态映射 + 权限放行）
+- [x] `./mvnw test` 全绿：**22 项**（M1 的 14 + M2 新增 8）
+
+种子账号：`admin/123456`（ADMIN）、`user/123456`（USER），见 `V3__seed_users.sql`。
+新增测试：`JwtTokenProviderTest`、`RoleTypeTest`、`UserConverterTest`、`LocalFileStorageTest`。
+
+## M3 验收清单（已全部通过）
+
+- [x] 分类树（两级，公开）：3 个一级分类各挂对应二级子分类
+- [x] 商品分页：`total=7`，下架商品 `1008` 不出现在 C 端列表
+- [x] 关键字 `iPhone` → 1 条；`sort=price_asc` 价格严格递增
+- [x] 详情缓存：首次 GET miss 回填 → 二次 hit；更新商品后 evict，再 GET 立即返回新名称（写后失效生效）
+- [x] 无权限写操作 403：USER `POST /admin/products` → `code=403`
+- [x] CSV 导出：UTF-8 BOM（`efbbbf`）+ 中文表头正常，Excel 打开不乱码
+- [x] `./mvnw test` 全绿：**24 项**（M2 的 22 + M3 新增 2）
+
+新增：`ProductCacheService`（Cache-Aside/延迟双删/空值缓存）、`MybatisPlusConfig`（分页插件）、admin 商品 CRUD + 库存调整（写 `stock_log`）。
+新增测试：`ProductConverterTest`、`CategoryServiceImplTest`。
+
+## M4 验收清单（已全部通过，含并发压测）
+
+- [x] 同幂等键重复下单只 1 单（返回同一 orderNo，`orders` 库表 1 条）
+- [x] 重复支付只成功 1 次（`payment_record` 1 条、status=1）
+- [x] 非法状态流转被拒（已付款 → 取消 → `code=1000 / 非法状态流转`）
+- [x] 订单详情含商品快照（名称/单价/数量）+ 完整状态日志（None→0→10→20→30）
+- [x] 并发 20 抢 10 库存：**恰好 10 单成功、10 单「库存不足」**（条件更新原子锁库存生效）
+- [x] 购物车 → 结算预览（免运费）→ 下单 → 支付 → 发货 → 收货 → 异步站内通知，全链路通
+- [x] `./mvnw test` 全绿：**26 项**（M3 的 24 + M4 新增 2）
+
+核心：`OrderServiceImpl`（原子锁库存 + 快照 + 状态机 + `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` 异步通知）、`IdempotencyService`（SETNX + DB `uk_idempotent` 兜底）、`ProductStockMapper` 三条条件 UPDATE（LOCK/DEDUCT/UNLOCK）。
+新增测试：`OrderStatusTest`。
+
+## M5 验收清单（已全部通过）
+
+- [x] 超时关单：`expire-minutes=1` 下，下单不付 → ~70s 订单自动「已取消」
+- [x] 库存回滚：取消后 `product_stock.frozen_stock` 从 1 回到 0（UNLOCK 流水）
+- [x] 收到站内通知：`ORDER_CANCELLED`（`system:timeout-job` 操作者留痕）
+- [x] 业务指标：`8091/actuator/prometheus` 可见 `shop_order_total`（订单创建计数器）
+- [x] 管理端点恢复可访问：`8091/actuator/health` / `prometheus` 均 200
+- [x] `./mvnw test` 全绿：**26 项**
+
+核心：`TimeoutOrderJob`（Redis SETNX 锁多实例互斥 + 条件更新关单 + UNLOCK）、`StockReconcileJob`（Σchange_num 对账）、`MetricsService`（Micrometer Counter）。
+
+## M6 验收清单（已全部通过）
+
+- [x] `./mvnw verify` 全绿：27 单测/切片 + `OrderFlowIntegrationIT`（Testcontainers 拉真实 MySQL 8.4 / Redis 7.4，走完整用户旅程）
+- [x] `docker compose -f docker-compose.yml -f compose.app.yml up -d --build` 成功起全套（app 8090 + mysql 3308 + redis 6381）
+- [x] 容器内走完「注册→登录→加购→下单→支付→发货→收货→通知」全链路
+- [x] 容器 `restart` 后数据仍在（订单/商品/种子数据持久化于数据卷）
+- [x] JaCoCo 覆盖率报告生成于 `target/site/jacoco/index.html`
+
+新增：多阶段 `Dockerfile`、`compose.app.yml`、`.dockerignore`、`ProductControllerSliceTest`（切片）、`OrderFlowIntegrationIT`（Testcontainers 集成）。
+> Docker 路线下管理端点宿主端口改为 **8092**（容器内仍是 8091）：宿主 8091 被 java_admin 的 seata 占用。
 
 ## 常见坑（踩过的都记在这里）
 

@@ -1,6 +1,6 @@
 # shop 架构与实施说明
 
-> 本文档随里程碑增量更新。当前进度：**M0 已完成并验收通过**。
+> 本文档随里程碑增量更新。当前进度：**M0~M6 全部完成并验收通过**。
 
 ## 1. 设计定位
 
@@ -29,7 +29,7 @@
 | mysql-connector-j | Boot BOM 管理 | 继承 | `runtime` scope |
 | Lombok | Boot BOM 管理 | 继承 | `optional=true`，且要在 `annotationProcessorPaths` 里再列一次 |
 | Testcontainers | Boot BOM 管理（1.21.x） | 继承 | M6 使用；**不要**自行升到 2.x |
-| jjwt / mapstruct | M2 加入（0.13.0 / 1.6.3） | 待定版 | — |
+| jjwt / mapstruct | 0.13.0 / 1.6.3 | 均已引入：mapstruct 1.6.3（M1）+ jjwt 0.13.0（M2） | — |
 
 ## 3. 资源分配
 
@@ -57,6 +57,10 @@
 M0 验收是走路线 B 完成的。M6 的 Testcontainers 与 Dockerfile 必须有可用的 Docker 引擎，届时需先修好 Docker Desktop。
 
 ## 4. 数据模型（13 张表，V1__init.sql）
+
+> ⚠️ 所有 DDL 必须遵守公司《Mysql 表设计规范》，本地副本见
+> [`mysql-table-design-spec.md`](./mysql-table-design-spec.md)（原文照录 + 本机 MySQL 9.6 实测补充）。
+> 与本节现有约定冲突时，**以规范为准**，差异逐条记录在该文件末尾。
 
 ```
 shop_user ─┬─ user_address（收货地址，下单时快照进 orders）
@@ -141,12 +145,12 @@ TTL 30min + 随机抖动（防雪崩），空值缓存 60s（防穿透），key 
 | 阶段 | 验收 |
 |---|---|
 | **M0** ✅ | 已通过：3308/6381 可连；Flyway 应用 V1/V2（`flyway_schema_history` 2 行 success=1）；`/api/v1/ping` 返回 `UP` 且 `tableCount=14`、`productCount=8`、Redis 读写回环成功；Swagger UI 200；`8091/actuator/health` UP（db + redis 组件）；`/actuator/prometheus` 有 `http_server_requests_seconds_count{uri="/api/v1/ping"}`；`./mvnw test` 4/4 绿；启动耗时 1.8s |
-| **M1** | 三类异常（参数非法 / 业务异常 / 未捕获）都返回统一 `R` 结构且带 traceId；一次请求的多条日志能用同一 traceId 串起；`create_time/update_time/create_by` 自动填充生效 |
-| **M2** | USER 访问 `/admin/**` → 403 JSON；logout 后旧 access token 立即失效；refresh 轮换后旧 refresh 失效；连续 5 次错密锁 10 分钟；头像上传后 `/uploads/...` 可访问 |
-| **M3** | 改商品后首次 GET miss、二次 hit；分页/排序/关键字正确；下架商品不出现在 C 端列表；CSV 导出中文不乱码；无权限写操作 403 |
-| **M4** | 同幂等键重复下单只 1 单；重复支付只成功 1 次；非法状态流转被拒并留痕；订单详情含商品快照与状态日志；并发 20 抢 10 库存恰好成功 10 单 |
-| **M5** | `expire-minutes` 设为 1，下单不付 → 1 分钟内自动取消 + 库存回滚 + 收到站内通知；`8091/actuator/prometheus` 可见 `shop_order_created_total` |
-| **M6** | `./mvnw verify` 全绿（Testcontainers 拉真实 MySQL/Redis）；`docker compose -f docker-compose.yml -f compose.app.yml up -d --build` 后从 Swagger 走完「注册→登录→加购→下单→支付→发货→收货→通知」；容器重启数据仍在 |
+| **M1** ✅ | 已通过：三类异常（参数非法 400 / 业务异常 1000 / 未捕获 500）都返回统一 `R` 且带 traceId；`X-Trace-Id` + MDC 让同一请求多条日志可串起；`create_time/update_time/create_by/update_by` 由 `MyMetaObjectHandler` 自动填充；Long→String；`./mvnw test` 14/14 绿 |
+| **M2** ✅ | 已通过：USER→`/admin/**` 403 JSON；无 token 401 JSON；logout 后旧 access 立即失效；refresh 轮换后旧 refresh 失效；连续 5 次错密锁 10 分钟；头像上传后 `/uploads/...` 200 |
+| **M3** ✅ | 已通过：改商品后首次 GET miss、二次 hit（写后失效生效，Redis 可见）；分页/排序/关键字正确；下架商品不出现在 C 端列表；CSV 导出中文不乱码（UTF-8 BOM）；无权限写操作 403 |
+| **M4** ✅ | 已通过：同幂等键重复下单只 1 单；重复支付只成功 1 次；非法状态流转被拒并留痕；订单详情含商品快照与状态日志；并发 20 抢 10 库存恰好成功 10 单 |
+| **M5** ✅ | 已通过：`expire-minutes` 设为 1，下单不付 → ~70s 自动取消 + 库存回滚 + 收到站内通知；`8091/actuator/prometheus` 可见 `shop_order_total` |
+| **M6** ✅ | 已通过：`./mvnw verify` 全绿（27 单测/切片 + Testcontainers 集成）；`docker compose -f docker-compose.yml -f compose.app.yml up -d --build` 一键起；从 Swagger 走完「注册→登录→加购→下单→支付→发货→收货→通知」；容器 restart 后数据仍在 |
 
 ## 7. 坑清单（持续补充）
 
@@ -162,3 +166,13 @@ TTL 30min + 随机抖动（防雪崩），空值缓存 60s（防穿透），key 
 | 雪花 ID 时钟回拨 | 生产需关注；学习项目记录在案 |
 | 优雅停机丢任务 | `@Async`/`@Scheduled` 线程池需 `waitForTasksToCompleteOnShutdown=true` |
 | devtools 与测试 | devtools 在 test scope 下自动失效，属正常 |
+| `MetaObjectHandler` 用 `strictInsertFill` 单测 NPE（`tableInfo` 为 null） | `strict*Fill` 会经 `findTableInfo` 反查实体，要求实体注册过 `@TableName` 且被 Mapper 扫描；脱离 Spring/DB 的单测拿不到 TableInfo。改用 `setFieldValByName` + 判空即可脱离 TableInfo 依赖 |
+| JWT 解析抛 `JwtException` 未捕获 → 落全局兜底 500 | 用户传过期/篡改的 token 时 `parseClaims` 抛 JwtException，务必在业务层 catch 转 BizException（如 refresh 接口），否则过期 refresh 会被当成系统错误返回 500 |
+| MyBatis-Plus 用 `PaginationInnerInterceptor` 编译报找不到类 | MP 3.5.9+ 把分页等 JSqlParser 插件拆到独立模块，要显式加 `mybatis-plus-jsqlparser` 依赖（starter 不带）|
+| 独立管理端口(8091) 访问 actuator 401 | 管理端口的子上下文能看见主上下文的 `SecurityFilterChain`，`anyRequest().authenticated()` 会拦 `/actuator/**`；要在主链里 `.requestMatchers("/actuator/**").permitAll()` 放行（`Request` 体是 JsonAuthEntryPoint 的 401） |
+| Micrometer 计数器名里的 `_created` 被剥离 | Prometheus 命名约定会剥离 `_created`/`_total` 等后缀，`Counter.builder("shop_order_created_total")` 实际暴露成 `shop_order_total`；指标名以 `/actuator/prometheus` 实际输出为准 |
+| `@TransactionalEventListener(AFTER_COMMIT)` 对定时任务事件不生效 | job 无事务，事件发布后无事务可等 → 监听器不触发；监听器加 `fallbackExecution = true`（有事务则等 AFTER_COMMIT，无事务则立即执行） |
+| `@MapperScan` 放启动类 → 切片测试报 Mapper 缺 SqlSessionFactory | `@WebMvcTest` 会加载启动类从而注册 @MapperScan 的 Mapper，但切片没有 MyBatis 自动装配；把 `@MapperScan` 挪到普通 `@Configuration`（切片不加载），启动类只留 `@SpringBootApplication` |
+| `@WebMvcTest` 切片上下文缺 `AppProperties` / 扫进 `JwtAuthenticationFilter` | `@ConfigurationPropertiesScan` 在切片不生效，且 @Component Filter 会被扫进切片；切片测试里 `@EnableConfigurationProperties(AppProperties.class)` + `@MockitoBean JwtAuthenticationFilter` |
+| Docker Desktop 拉镜像报 `docker-credential-osxkeychain not found` | CLI 不在 PATH 也不带 credential helper 目录；把 `/Applications/Docker.app/Contents/Resources/bin` 加进 `$PATH` |
+| Docker 起 app 时宿主 8091 被占（`port is already allocated`） | java_admin 的 seata 容器暴露了 8091，Docker Desktop 端口转发把宿主 8091 占了；`compose.app.yml` 改映射 `8092:8091`（容器内仍 8091） |
