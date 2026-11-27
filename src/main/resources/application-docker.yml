@@ -32,4 +32,4 @@ logging:
     com.liyf.shop: INFO
   pattern:
     # 容器里输出单行纯文本，方便 docker logs / 日志采集
-    console: '%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%t] %-40.40logger{39} : %m%n'
+    console: '%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%X{traceId:-}] [%t] %-40.40logger{39} : %m%n'

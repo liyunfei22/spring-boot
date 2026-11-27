@@ -1,5 +1,6 @@
 package com.liyf.shop.common.controller;
 
+import com.liyf.shop.common.api.R;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -19,8 +20,7 @@ import java.util.Map;
 /**
  * M0 冒烟探针：一次请求把「Web 层 → MySQL(Flyway 已建表) → Redis」三条链路全部打通。
  *
- * <p>这是验收 M0 的核心接口。返回结构现在还是裸 Map，M1 会统一换成 {@code R<T>} 包装体
- * —— 先让它跑起来，再让它规范，是刻意的节奏。
+ * <p>这是验收 M0 的核心接口。M1 起返回值统一包成 {@link R}（code/message/data/traceId）。</p>
  *
  * <p>注意：这里用 JdbcTemplate 而不是 MyBatis-Plus，因为此刻还没有任何 Entity/Mapper。
  * JdbcTemplate 由 spring-boot-starter-jdbc（随 mybatis-plus starter 传递进来）自动装配。
@@ -37,7 +37,7 @@ public class PingController {
 
     @GetMapping("/ping")
     @Operation(summary = "ping", description = "校验数据库连通性、Flyway 迁移结果、Redis 读写")
-    public Map<String, Object> ping() {
+    public R<Map<String, Object>> ping() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("app", "shop");
         body.put("milestone", "M0");
@@ -92,6 +92,6 @@ public class PingController {
 
         boolean allOk = Boolean.TRUE.equals(db.get("ok")) && Boolean.TRUE.equals(cache.get("ok"));
         body.put("status", allOk ? "UP" : "DEGRADED");
-        return body;
+        return R.ok(body);
     }
 }
