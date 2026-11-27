@@ -1,0 +1,25 @@
+# =============================================================================
+# 应用服务叠加文件：与 docker-compose.yml（中间件）一起用
+#   docker compose -f docker-compose.yml -f compose.app.yml up -d --build
+# 复用 docker-compose.yml 里的 mysql/redis 服务和 shop-net 网络。
+# =============================================================================
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: shop:0.0.1
+    container_name: shop-app
+    restart: unless-stopped
+    ports:
+      - "8090:8090"   # 业务
+      - "8092:8091"   # 管理（容器内 8091，宿主 8091 已被 java_admin 的 seata 占用，故映射到 8092）
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - shop-net
