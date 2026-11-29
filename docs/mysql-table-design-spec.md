@@ -1,11 +1,11 @@
-# Mysql 表设计规范
+# MySQL 表设计规范
 
-> **来源**：飞书云文档（wiki）<https://ywwlaii6ga7.feishu.cn/wiki/JKPsw8lLUi5O9Gk3jwQc0An7nTg>
-> **document_id**：`XxDRdejqfoaYunx3fxhchXEpnBb` · **revision_id**：4
-> **拉取时间**：2026-11-25 15:55 CST（`lark-cli docs +fetch --api-version v2`）
-> **性质**：公司级建表规范，本项目所有 DDL 以此为准。
-> **结构**：从「基础规范」到「建表案例」为**原文照录**（不要私自改写条目，线上文档更新就重新拉取覆盖正文）；
-> 两个「附」是本地补充（MySQL 9.6 实测结果、本项目 DDL 差异清单）。
+> 来源：飞书云文档（wiki）<https://ywwlaii6ga7.feishu.cn/wiki/JKPsw8lLUi5O9Gk3jwQc0An7nTg>
+> document_id：`XxDRdejqfoaYunx3fxhchXEpnBb`，revision_id：4
+> 拉取时间：2026-11-25 15:55 CST（`lark-cli docs +fetch --api-version v2`）
+> 性质：公司级建表规范，本项目所有 DDL 以此为准。
+> 结构：从“基础规范”到“建表案例”都是原文照录，不要私自改写条目；线上文档更新后重新拉取覆盖正文。
+> 两个“附”是本地补充：MySQL 9.6 实测结果、本项目 DDL 差异清单。
 
 ---
 
@@ -74,7 +74,7 @@ CREATE TABLE tablename002 (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='表注释';
 ```
 
-> 两个案例分别对应两种主键策略：`tablename001` 用数据库自增，`tablename002` 用应用生成的主键（`default '0'`）。
+> 两个案例对应两种主键策略：`tablename001` 用数据库自增，`tablename002` 用应用生成的主键（`default '0'`）。
 
 ## 自助建表工单常见报错及对应解决方案
 
@@ -85,46 +85,47 @@ CREATE TABLE tablename002 (
 
 ---
 
-## 附：本机实测补充（非规范原文）
+## 附一：本机实测补充（非规范原文）
 
-在 MySQL **9.6.0**（brew，本项目路线 B 用的实例）上实测：
+在 MySQL 9.6.0（brew，本项目路线 B 用的实例）上实测：
 
 | 写法 | 实测结果 |
 |---|---|
-| `tinyint(4) unsigned` / `tinyint(1) unsigned` | 均可创建，但 `SHOW CREATE TABLE` 统一归一化为 `tinyint unsigned` —— 整数显示宽度自 MySQL 8.0.17 起废弃，规范里 `tinyint(1)` 与 `tinyint(4)` 的区分在新版本上是**空操作** |
+| `tinyint(4) unsigned` / `tinyint(1) unsigned` | 两种都能创建，但 `SHOW CREATE TABLE` 统一归一化为 `tinyint unsigned`。整数显示宽度从 MySQL 8.0.17 起废弃，规范里 `tinyint(1)` 与 `tinyint(4)` 的区分在新版本上是空操作 |
 | `bigint unsigned NOT NULL AUTO_INCREMENT` | 正常 |
 | `datetime NOT NULL DEFAULT '2001-01-01 00:00:00'` | 正常（哨兵默认值可用） |
 | `datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` | 正常 |
 
-结论：DDL 里统一写 `tinyint unsigned`（布尔语义在 COMMENT 里说明），避免依赖已被废弃的显示宽度。
+结论：DDL 里统一写 `tinyint unsigned`（布尔语义在 COMMENT 里说明），避免依赖已废弃的显示宽度。
 
 ---
 
 ## 附二：本项目 `V1__init.sql` 与规范的差异清单（M0 现状，待整改）
 
-> 状态标记：✅ 已符合 · ⚠️ 需整改 · ℹ️ 风格差异（规范为"例如"，非硬性）
+> 状态列有三种取值：符合、需整改、风格差异。风格差异指规范写的是“例如”，不是硬性要求。
 
 | 规范条目 | 项目现状 | 状态 | 整改动作 |
 |---|---|---|---|
-| InnoDB / utf8mb4 / 全表全字段 COMMENT | 全部满足 | ✅ | — |
-| 禁外键、存储过程、视图、触发器、Event | 未使用（关联靠 `user_id` 等普通列） | ✅ | — |
-| 小数用 decimal，禁 float/double | 金额统一 `DECIMAL(12,2)` | ✅ | — |
-| 普通索引 `idx_字段名` | `idx_user_status_time`、`idx_status_expire` … | ✅ | — |
-| 单表索引 ≤5 / 单索引字段 ≤5 | 最多 4 个（`orders`）；最宽 4 字段 | ✅ | — |
-| 字段名禁用保留字 | 已核对全部字段名，未使用 `desc/range/match/delayed` 等 | ✅ | — |
-| 表名 ≤32 字符、不以 recover/backup/tmp/bak 结尾 | 最长 `product_category`(16) | ✅ | — |
-| 唯一索引 **`uniq_`字段名** | 项目用 **`uk_`**（7 处） | ⚠️ | 全部改名 `uk_*` → `uniq_*` |
-| 主键 `id` + **单调增** + 推荐 `bigint unsigned AUTO_INCREMENT` | 雪花 ID `BIGINT NOT NULL`（非 unsigned、非自增） | ⚠️ | 二选一：改自增（配套 `id-type: auto`）／保留雪花并补 `unsigned`。**待拍板** |
-| 字段 `NOT NULL` + 默认值 | 约 25 处 `DEFAULT NULL`（`nickname`/`phone`/`avatar_url`/`remark`/`create_by`/`update_by`/`pay_time`/`cancel_time`/`read_time` …） | ⚠️ | 字符型→`''`、数值型→`0`、时间型→哨兵 `'2001-01-01 00:00:00'` |
-| 尽可能不用 TEXT/BLOB | `product.detail TEXT` 1 处 | ⚠️ | 改 `varchar(2000) NOT NULL DEFAULT ''`；真富文本/图片走 `data/upload` 存路径 |
-| JOIN 列类型长度必须相同且都建索引 | 关联列均为 `BIGINT`（signed、可空），与主键策略绑定 | ⚠️ | 随主键决策统一为 `bigint unsigned NOT NULL DEFAULT 0`，缺失索引补上 |
-| 状态字段 `tinyint unsigned`；布尔 `tinyint(1)` | 一律 `TINYINT`（signed）：`status`/`deleted`/`is_default`/`read_flag`/`checked` | ⚠️ | 统一 `tinyint unsigned NOT NULL DEFAULT 0`（见「附」实测：显示宽度会被归一化） |
-| 时间统一 `YYYY-MM-DD HH:MM:SS` | `DATETIME(3)`（毫秒精度） | ⚠️ | 降为 `DATETIME`；时序排序改由自增 id 承担 |
-| `varchar(n)` 尽量小 | `password varchar(100)`、`content varchar(500)`、多处 `varchar(255)` | ⚠️ | `password`→`(60)`（BCrypt 定长 60）、`content`→`(512)` 对齐规范 memo 参考值 |
-| 表名 `t_` 前缀（例如 `t_user_info`） | 无前缀（`shop_user`/`orders`/`product`…） | ℹ️ | **待拍板**：加前缀可顺带把 `orders`（为躲 `ORDER` 保留字）改回 `t_order` |
-| 库名 `dbdj_业务线_项目` | `shop_db` / `shop_test` | ℹ️ | 学习项目保留现名 |
-| CHECK 约束 | 用了 2 个（`ck_stock_non_negative`、`ck_cart_quantity`） | ℹ️ | 规范未禁止（只禁外键/存储过程/视图/触发器/Event）；作为防超卖最后一道防线保留，若工单审核不认再去掉 |
+| InnoDB / utf8mb4 / 全表全字段 COMMENT | 全部满足 | 符合 | 无 |
+| 禁外键、存储过程、视图、触发器、Event | 未使用，关联靠 `user_id` 等普通列 | 符合 | 无 |
+| 小数用 decimal，禁 float/double | 金额统一 `DECIMAL(12,2)` | 符合 | 无 |
+| 普通索引 `idx_字段名` | `idx_user_status_time`、`idx_status_expire` 等 | 符合 | 无 |
+| 单表索引 ≤5，单索引字段 ≤5 | 最多 4 个（`orders`），最宽 4 字段 | 符合 | 无 |
+| 字段名禁用保留字 | 已核对全部字段名，未使用 `desc`、`range`、`match`、`delayed` 等 | 符合 | 无 |
+| 表名 ≤32 字符、不以 recover/backup/tmp/bak 结尾 | 最长是 `product_category`，16 个字符 | 符合 | 无 |
+| 唯一索引 `uniq_字段名` | 项目用 `uk_`，共 7 处 | 需整改 | 全部改名 `uk_*` → `uniq_*` |
+| 主键 `id`、单调增，推荐 `bigint unsigned AUTO_INCREMENT` | 雪花 ID `BIGINT NOT NULL`，非 unsigned、非自增 | 需整改 | 二选一：改自增（配套 `id-type: auto`），或保留雪花并补 `unsigned`。**待拍板** |
+| 字段 `NOT NULL` 加默认值 | 约 25 处 `DEFAULT NULL`，涉及 `nickname`、`phone`、`avatar_url`、`remark`、`create_by`、`update_by`、`pay_time`、`cancel_time` 和 `read_time` | 需整改 | 字符型改 `''`，数值型改 `0`，时间型改哨兵值 `'2001-01-01 00:00:00'` |
+| 尽可能不用 TEXT/BLOB | `product.detail TEXT` 1 处 | 需整改 | 改 `varchar(2000) NOT NULL DEFAULT ''`；真富文本和图片走 `data/upload` 存路径 |
+| JOIN 列类型长度必须相同且都建索引 | 关联列均为 `BIGINT`（signed、可空），与主键策略绑定 | 需整改 | 随主键决策统一为 `bigint unsigned NOT NULL DEFAULT 0`，缺失索引补上 |
+| 状态字段 `tinyint unsigned`，布尔 `tinyint(1)` | 一律 `TINYINT`（signed）：`status`、`deleted`、`is_default`、`read_flag`、`checked` | 需整改 | 统一 `tinyint unsigned NOT NULL DEFAULT 0`，见“附一”的实测，MySQL 会归一化显示宽度 |
+| 时间统一 `YYYY-MM-DD HH:MM:SS` | `DATETIME(3)`，毫秒精度 | 需整改 | 降为 `DATETIME`；时序排序改由自增 id 承担 |
+| `varchar(n)` 尽量小 | `password varchar(100)`、`content varchar(500)`，多处 `varchar(255)` | 需整改 | `password` 改 `(60)`，BCrypt 定长 60；`content` 改 `(512)`，与规范里 memo 的参考值一致 |
+| 表名 `t_` 前缀（例如 `t_user_info`） | 无前缀，如 `shop_user`、`orders`、`product` | 风格差异 | **待拍板**：加前缀可以顺带把 `orders`（为躲 `ORDER` 保留字）改回 `t_order` |
+| 库名 `dbdj_业务线_项目` | `shop_db`、`shop_test` | 风格差异 | 学习项目保留现名 |
+| CHECK 约束 | 用了 2 个：`ck_stock_non_negative`、`ck_cart_quantity` | 风格差异 | 规范未禁止，只禁外键、存储过程、视图、触发器和 Event。作为防超卖的最后一道防线保留，若工单审核不认再去掉 |
 
-**整改方式**：本地库只有种子数据，倾向直接**重写 `V1__init.sql` + `V2__seed.sql` 并重置本地库**（`./up-local.sh clean`），比堆一个几十条 `ALTER` 的 `V3` 干净。
-同步需改：`application.yml`（`id-type`）、`SmokeTest`（表名/索引名断言）、`PingController`（查 `product`/`product_stock` 的 SQL）、`docs/architecture.md`、`README.md`。
+整改方式：本地库只有种子数据，倾向直接重写 `V1__init.sql` 和 `V2__seed.sql`，再用 `./up-local.sh clean` 重置本地库。这比堆一个几十条 `ALTER` 的 `V3` 干净。
+
+同步要改的地方：`application.yml`（`id-type`）、`SmokeTest`（表名和索引名断言）、`PingController`（查 `product` 和 `product_stock` 的 SQL）、`docs/architecture.md` 和 `README.md`。
 
