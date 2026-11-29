@@ -102,21 +102,23 @@ CREATE TABLE tablename002 (
 
 ## 附二：本项目 `V1__init.sql` 与规范的差异清单（M0 现状，待整改）
 
-> 状态列有三种取值：符合、需整改、风格差异。风格差异指规范写的是“例如”，不是硬性要求。
+> 状态列有三种取值：符合、需整改、风格差异。风格差异指规范用的是“例如”“建议”这类措辞，不是硬性要求。
 
 | 规范条目 | 项目现状 | 状态 | 整改动作 |
 |---|---|---|---|
-| InnoDB / utf8mb4 / 全表全字段 COMMENT | 全部满足 | 符合 | 无 |
+| InnoDB 引擎、utf8mb4 字符集 | 13 张表全部满足 | 符合 | 无 |
+| 表和字段都要有中文注释 | 150 个字段里有 26 个缺 `COMMENT`，全是审计字段（`create_by` 4 处、`update_by` 4 处、`create_time` 11 处、`update_time` 7 处） | 需整改 | 补齐这 26 个字段的 `COMMENT` |
 | 禁外键、存储过程、视图、触发器、Event | 未使用，关联靠 `user_id` 等普通列 | 符合 | 无 |
 | 小数用 decimal，禁 float/double | 金额统一 `DECIMAL(12,2)` | 符合 | 无 |
 | 普通索引 `idx_字段名` | `idx_user_status_time`、`idx_status_expire` 等 | 符合 | 无 |
 | 单表索引 ≤5，单索引字段 ≤5 | 最多 4 个（`orders`），最宽 4 字段 | 符合 | 无 |
 | 字段名禁用保留字 | 已核对全部字段名，未使用 `desc`、`range`、`match`、`delayed` 等 | 符合 | 无 |
 | 表名 ≤32 字符、不以 recover/backup/tmp/bak 结尾 | 最长是 `product_category`，16 个字符 | 符合 | 无 |
-| 唯一索引 `uniq_字段名` | 项目用 `uk_`，共 7 处 | 需整改 | 全部改名 `uk_*` → `uniq_*` |
+| 唯一索引 `uniq_字段名` | 项目用 `uk_`，共 8 处（7 个不同名字，`uk_order_no` 在 `orders` 和 `payment_record` 各用一次） | 需整改 | 全部改名 `uk_*` → `uniq_*` |
 | 主键 `id`、单调增，推荐 `bigint unsigned AUTO_INCREMENT` | 雪花 ID `BIGINT NOT NULL`，非 unsigned、非自增 | 需整改 | 二选一：改自增（配套 `id-type: auto`），或保留雪花并补 `unsigned`。**待拍板** |
-| 字段 `NOT NULL` 加默认值 | 约 25 处 `DEFAULT NULL`，涉及 `nickname`、`phone`、`avatar_url`、`remark`、`create_by`、`update_by`、`pay_time`、`cancel_time` 和 `read_time` | 需整改 | 字符型改 `''`，数值型改 `0`，时间型改哨兵值 `'2001-01-01 00:00:00'` |
+| 字段 `NOT NULL` 加默认值 | 42 处 `DEFAULT NULL`，涉及 30 个字段名；其中 `create_by` 和 `update_by` 占 10 处，其余是 `nickname`、`phone`、`avatar_url`、`remark`、`pay_time`、`cancel_time`、`read_time`、`callback_raw` 等 | 需整改 | 字符型改 `''`，数值型改 `0`，时间型改哨兵值 `'2001-01-01 00:00:00'` |
 | 尽可能不用 TEXT/BLOB | `product.detail TEXT` 1 处 | 需整改 | 改 `varchar(2000) NOT NULL DEFAULT ''`；真富文本和图片走 `data/upload` 存路径 |
+| 时间字段建议有创建时间和更新时间 | `stock_log`、`order_item`、`order_status_log`、`notification`、`idempotent_record` 只有 `create_time`，没有 `update_time` | 风格差异 | 这几张是只追加表，不更新行，保留现状 |
 | JOIN 列类型长度必须相同且都建索引 | 关联列均为 `BIGINT`（signed、可空），与主键策略绑定 | 需整改 | 随主键决策统一为 `bigint unsigned NOT NULL DEFAULT 0`，缺失索引补上 |
 | 状态字段 `tinyint unsigned`，布尔 `tinyint(1)` | 一律 `TINYINT`（signed）：`status`、`deleted`、`is_default`、`read_flag`、`checked` | 需整改 | 统一 `tinyint unsigned NOT NULL DEFAULT 0`，见“附一”的实测，MySQL 会归一化显示宽度 |
 | 时间统一 `YYYY-MM-DD HH:MM:SS` | `DATETIME(3)`，毫秒精度 | 需整改 | 降为 `DATETIME`；时序排序改由自增 id 承担 |
