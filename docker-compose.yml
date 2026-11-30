@@ -1,7 +1,8 @@
 # =============================================================================
 # shop 项目基础设施（只起中间件，不含应用；应用在 M6 通过 compose.app.yml 叠加）
 #
-#   启动： ./up.sh   或   docker compose up -d
+#   启动： docker compose up -d --wait  （--wait 会等到 healthcheck 通过再返回）
+#   状态： docker compose ps
 #   停止： docker compose down          （保留数据卷）
 #   清空： docker compose down -v       （连数据一起删，下次重新 Flyway 建表）
 #

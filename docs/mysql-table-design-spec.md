@@ -127,7 +127,7 @@ CREATE TABLE tablename002 (
 | 库名 `dbdj_业务线_项目` | `shop_db`、`shop_test` | 风格差异 | 学习项目保留现名 |
 | CHECK 约束 | 用了 2 个：`ck_stock_non_negative`、`ck_cart_quantity` | 风格差异 | 规范未禁止，只禁外键、存储过程、视图、触发器和 Event。作为防超卖的最后一道防线保留，若工单审核不认再去掉 |
 
-整改方式：本地库只有种子数据，倾向直接重写 `V1__init.sql` 和 `V2__seed.sql`，再用 `./up-local.sh clean` 重置本地库。这比堆一个几十条 `ALTER` 的 `V3` 干净。
+整改方式：本地库只有种子数据，倾向直接重写 `V1__init.sql` 和 `V2__seed.sql`，再用 `docker compose down -v` 重置本地库。这比堆一个几十条 `ALTER` 的 `V3` 干净。
 
 同步要改的地方：`application.yml`（`id-type`）、`SmokeTest`（表名和索引名断言）、`PingController`（查 `product` 和 `product_stock` 的 SQL）、`docs/architecture.md` 和 `README.md`。
 

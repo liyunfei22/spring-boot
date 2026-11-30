@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>shop · 鉴权演示</title>
+<style>
+  /* ---------- 基础样式：浅色卡片风，手机宽度也能用 ---------- */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f3f5f9; color: #1f2937;
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    padding: 16px;
+  }
+  .card {
+    background: #fff; width: 100%; max-width: 400px;
+    border-radius: 16px; padding: 28px 24px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.08);
+  }
+  h1 { font-size: 20px; }
+  .sub { font-size: 13px; color: #6b7280; margin: 4px 0 20px; }
+  /* 登录/注册选项卡 */
+  .tabs { display: flex; gap: 20px; border-bottom: 1px solid #e5e7eb; margin-bottom: 18px; }
+  .tabs button {
+    background: none; border: none; font-size: 15px; padding: 8px 2px;
+    color: #6b7280; cursor: pointer; border-bottom: 2px solid transparent;
+  }
+  .tabs button.active { color: #4f46e5; border-bottom-color: #4f46e5; font-weight: 600; }
+  label { display: block; font-size: 13px; color: #374151; margin: 12px 0 4px; }
+  input {
+    width: 100%; padding: 10px 12px; font-size: 14px;
+    border: 1px solid #d1d5db; border-radius: 8px; outline: none;
+  }
+  input:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79,70,229,.12); }
+  .btn {
+    width: 100%; margin-top: 18px; padding: 11px; font-size: 15px;
+    background: #4f46e5; color: #fff; border: none; border-radius: 8px; cursor: pointer;
+  }
+  .btn:hover { background: #4338ca; }
+  .btn.secondary { background: #eef2ff; color: #4f46e5; }
+  .btn.danger { background: #fff; color: #dc2626; border: 1px solid #fca5a5; }
+  /* 提示消息（成功绿/失败红），traceId 小字展示 */
+  #msg { margin-top: 14px; font-size: 13px; padding: 10px 12px; border-radius: 8px; }
+  #msg.err { background: #fef2f2; color: #b91c1c; }
+  #msg.ok  { background: #f0fdf4; color: #15803d; }
+  #msg .trace { display: block; margin-top: 4px; font-family: monospace; font-size: 11px; color: #9ca3af; }
+  /* 用户信息视图 */
+  .profile { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .avatar {
+    width: 52px; height: 52px; border-radius: 50%; background: #4f46e5;
+    color: #fff; font-size: 22px; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; flex-shrink: 0;
+  }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef2ff; color: #4f46e5; }
+  .badge.admin { background: #fef3c7; color: #b45309; }
+  .rows { border-top: 1px solid #f3f4f6; }
+  .row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
+  .row .k { color: #6b7280; }
+  .row .v { font-family: monospace; }
+  .btn-line { display: flex; gap: 10px; }
+  .hint { margin-top: 18px; font-size: 12px; color: #9ca3af; text-align: center; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>shop 学习项目</h1>
+  <p class="sub">M2 鉴权演示 · 注册 / 登录 / 用户信息</p>
+
+  <!-- 全局提示区 -->
+  <div id="msg" hidden></div>
+
+  <!-- ========== 视图一：未登录（登录 / 注册 选项卡） ========== -->
+  <div id="auth-view">
+    <div class="tabs">
+      <button id="tab-login" class="active" type="button">登录</button>
+      <button id="tab-register" type="button">注册</button>
+    </div>
+
+    <form id="login-form">
+      <label>用户名</label>
+      <input name="username" required autocomplete="username">
+      <label>密码</label>
+      <input name="password" type="password" required autocomplete="current-password">
+      <button class="btn" type="submit">登 录</button>
+    </form>
+
+    <form id="register-form" hidden>
+      <label>用户名（3~32 位字母/数字/下划线）</label>
+      <input name="username" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_]+">
+      <label>密码（6~32 位）</label>
+      <input name="password" type="password" required minlength="6" maxlength="32">
+      <label>昵称（可选）</label>
+      <input name="nickname" maxlength="64">
+      <button class="btn" type="submit">注册并登录</button>
+    </form>
+
+    <p class="hint">种子账号：admin / user，密码均为 123456</p>
+  </div>
+
+  <!-- ========== 视图二：已登录（用户信息） ========== -->
+  <div id="user-view" hidden>
+    <div class="profile">
+      <div class="avatar" id="u-avatar"></div>
+      <div>
+        <div style="font-size:17px;font-weight:600" id="u-name"></div>
+        <span class="badge" id="u-role"></span>
+      </div>
+    </div>
+    <div class="rows">
+      <div class="row"><span class="k">用户 ID</span><span class="v" id="u-id"></span></div>
+      <div class="row"><span class="k">用户名</span><span class="v" id="u-username"></span></div>
+      <div class="row"><span class="k">昵称</span><span class="v" id="u-nickname"></span></div>
+      <div class="row"><span class="k">注册时间</span><span class="v" id="u-time"></span></div>
+    </div>
+    <div class="btn-line">
+      <button class="btn secondary" id="btn-refresh" type="button">刷新令牌</button>
+      <button class="btn danger" id="btn-logout" type="button">退出登录</button>
+    </div>
+    <p class="hint">「刷新令牌」演示 refresh 轮换：旧 refresh 立即作废</p>
+  </div>
+</div>
+
+<script>
+/* =====================================================================
+ * 前端逻辑（原生 JS，无框架）。核心就三件事：
+ *   1. 用 fetch 调后端接口，请求头带 Authorization: Bearer <accessToken>
+ *   2. 解析统一响应 R：code===0 成功取 data，否则展示 message + traceId
+ *   3. token 存 localStorage（浏览器本地存储，刷新页面不丢）
+ * ===================================================================== */
+const API = '/api/v1';
+const $ = (id) => document.getElementById(id);
+
+/* ---------- token 存取 ----------
+ * 学习项目用 localStorage 图方便；生产更推荐 httpOnly Cookie（JS 读不到，防 XSS 偷 token） */
+function saveTokens(d) {
+  try {
+    localStorage.setItem('shop_access', d.accessToken);
+    localStorage.setItem('shop_refresh', d.refreshToken);
+  } catch (e) { /* 隐私模式等场景存不了也不影响当次使用 */ }
+}
+function getAccess()  { try { return localStorage.getItem('shop_access'); }  catch (e) { return null; } }
+function getRefresh() { try { return localStorage.getItem('shop_refresh'); } catch (e) { return null; } }
+function clearTokens() {
+  try { localStorage.removeItem('shop_access'); localStorage.removeItem('shop_refresh'); } catch (e) {}
+}
+
+/* ---------- 统一请求封装 ----------
+ * async/await：把"发请求→等响应"写成同步的样子，await 就是"等这一步完成"。
+ * auth=true 时自动带上 Bearer 头——这就是 M2 里 JwtAuthenticationFilter 解析的那个头。 */
+async function api(path, { method = 'GET', body, auth = false } = {}) {
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  if (auth) {
+    const t = getAccess();
+    if (t) headers['Authorization'] = 'Bearer ' + t;
+  }
+  const resp = await fetch(API + path, {
+    method, headers, body: body ? JSON.stringify(body) : undefined
+  });
+  let json = null;
+  try { json = await resp.json(); } catch (e) { /* 响应不是 JSON（如 404 页面） */ }
+  return { status: resp.status, json };
+}
+
+/* ---------- 提示消息 ---------- */
+function showMsg(text, ok = false, traceId = '') {
+  const el = $('msg');
+  el.hidden = false;
+  el.className = ok ? 'ok' : 'err';
+  el.textContent = text;
+  if (traceId) {
+    const s = document.createElement('span');
+    s.className = 'trace';
+    s.textContent = 'traceId: ' + traceId;   // 报障时拿它去后端日志里搜
+    el.appendChild(s);
+  }
+}
+function hideMsg() { $('msg').hidden = true; }
+
+/* ---------- 视图切换 ---------- */
+function showAuth() { $('auth-view').hidden = false; $('user-view').hidden = true; }
+function showUser(u) {
+  $('auth-view').hidden = true; $('user-view').hidden = false;
+  // 用 textContent 而不是 innerHTML：用户输入的内容当纯文本处理，防 XSS
+  $('u-name').textContent = u.nickname || u.username;
+  $('u-id').textContent = u.id;                 // 注意：后端 Long→String，这里本来就是字符串
+  $('u-username').textContent = u.username;
+  $('u-nickname').textContent = u.nickname || '—';
+  $('u-time').textContent = (u.createTime || '').replace('T', ' ').slice(0, 19);
+  const role = $('u-role');
+  role.textContent = u.role === 'ADMIN' ? '管理员' : '普通用户';
+  role.className = 'badge' + (u.role === 'ADMIN' ? ' admin' : '');
+  const av = $('u-avatar');
+  av.textContent = '';
+  if (u.avatarUrl) {
+    const img = document.createElement('img');
+    img.src = u.avatarUrl; img.alt = '头像';
+    av.appendChild(img);
+  } else {
+    av.textContent = (u.username || '?')[0].toUpperCase();
+  }
+}
+
+/* ---------- 登录 ---------- */
+async function doLogin(username, password) {
+  const { json } = await api('/auth/login', { method: 'POST', body: { username, password } });
+  if (json && json.code === 0) {
+    saveTokens(json.data);          // 存双 token
+    hideMsg();
+    await loadMe();                 // 立刻调受保护接口拿用户信息
+  } else {
+    showMsg(json ? json.message : '登录失败', false, json && json.traceId);
+  }
+}
+
+/* ---------- 注册（成功后自动登录） ---------- */
+async function doRegister(form) {
+  const body = {
+    username: form.username.value.trim(),
+    password: form.password.value,
+    nickname: form.nickname.value.trim() || undefined
+  };
+  const { json } = await api('/auth/register', { method: 'POST', body });
+  if (json && json.code === 0) {
+    await doLogin(body.username, body.password);
+  } else {
+    showMsg(json ? json.message : '注册失败', false, json && json.traceId);
+  }
+}
+
+/* ---------- 拿当前用户信息（受保护接口，演示 401→自动刷新→重试） ---------- */
+async function loadMe() {
+  let { status, json } = await api('/users/me', { auth: true });
+  if (status === 401) {                       // access 过期/被拉黑 → 尝试用 refresh 换新
+    const renewed = await tryRefresh();
+    if (renewed) ({ status, json } = await api('/users/me', { auth: true }));
+  }
+  if (json && json.code === 0) {
+    showUser(json.data);
+  } else {
+    clearTokens(); showAuth();
+    showMsg('登录已失效，请重新登录', false, json && json.traceId);
+  }
+}
+
+/* ---------- 刷新双 token（轮换：旧 refresh 用一次即作废） ---------- */
+async function tryRefresh() {
+  const rt = getRefresh();
+  if (!rt) return false;
+  const { json } = await api('/auth/refresh', { method: 'POST', body: { refreshToken: rt } });
+  if (json && json.code === 0) { saveTokens(json.data); return true; }
+  return false;
+}
+
+/* ---------- 退出登录（后端拉黑 access + 撤销 refresh） ---------- */
+async function doLogout() {
+  await api('/auth/logout', { method: 'POST', auth: true, body: { refreshToken: getRefresh() } });
+  clearTokens(); showAuth(); hideMsg();
+}
+
+/* ---------- 事件绑定 ---------- */
+window.addEventListener('DOMContentLoaded', () => {
+  // 选项卡切换
+  $('tab-login').onclick = () => {
+    $('tab-login').classList.add('active'); $('tab-register').classList.remove('active');
+    $('login-form').hidden = false; $('register-form').hidden = true; hideMsg();
+  };
+  $('tab-register').onclick = () => {
+    $('tab-register').classList.add('active'); $('tab-login').classList.remove('active');
+    $('register-form').hidden = false; $('login-form').hidden = true; hideMsg();
+  };
+  // 表单提交（preventDefault 阻止浏览器默认的整页刷新提交）
+  $('login-form').onsubmit = (e) => {
+    e.preventDefault();
+    doLogin(e.target.username.value.trim(), e.target.password.value);
+  };
+  $('register-form').onsubmit = (e) => { e.preventDefault(); doRegister(e.target); };
+  $('btn-logout').onclick = doLogout;
+  $('btn-refresh').onclick = async () => {
+    const ok = await tryRefresh();
+    showMsg(ok ? '已换发新双 token，旧 refresh 立即作废（轮换）' : '刷新失败，请重新登录', ok);
+    if (!ok) { clearTokens(); showAuth(); }
+  };
+  // 页面加载：有 token 就直接尝试拿用户信息，没有就显示登录页
+  if (getAccess()) loadMe(); else showAuth();
+});
+</script>
+</body>
+</html>

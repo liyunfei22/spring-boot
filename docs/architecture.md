@@ -42,19 +42,25 @@
 | 上传目录 | `./data/upload` | 通过 `/uploads/**` 静态映射对外 |
 | 日志 | `./logs/` | Tomcat access log 加应用日志 |
 
-### 3.1 基础设施的两条等价路线
+### 3.1 基础设施启动方式
 
-| | 路线 A：`./up.sh`（Docker） | 路线 B：`./up-local.sh`（本机实例） |
-|---|---|---|
-| MySQL | 容器 mysql:8.4 | brew mysqld 9.6，`--no-defaults` 独立实例 |
-| Redis | 容器 redis:7.4 | brew redis-server 8.10 |
-| 数据位置 | docker volume `shop-mysql-data` | 项目内 `./data/mysql`、`./data/redis`（gitignore） |
-| 隔离方式 | 容器天然隔离 | 独立 datadir、独立 socket、错开端口，不碰本机 3306 和 6379 上的 java-pro 服务 |
-| 对外表现 | 完全一致：3308 和 6381、root/root123456、`shop_db` 加 `shop_test` | 同左，所以 `application-local.yml` 无需改动 |
-| 副作用 | 无 | Flyway 对 MySQL 9.6 打一条 “upgrade recommended” WARN，仅告警 |
+只有 Docker Compose 一条路线，直接用原生命令，不再包一层脚本：
 
-当前状态：Docker Desktop 引擎在本机只能从 GUI 启动，命令行拉不起来，backend 会反复 `context done`。
-M0 验收走的是路线 B。M6 的 Testcontainers 和 Dockerfile 需要可用的 Docker 引擎，已在路线 A 上跑通，前提是先在 GUI 里把 Docker Desktop 点开。
+```bash
+docker compose up -d --wait    # 起 mysql:8.4(3308) + redis:7.4(6381)，等 healthcheck 通过才返回
+docker compose ps              # 查看状态与 healthy
+docker compose down            # 停止，保留数据卷
+docker compose down -v         # 连数据卷一起删，下次启动由 Flyway 重新建表
+docker compose logs -f mysql   # 排查启动失败
+```
+
+数据落在 docker volume `shop-mysql-data` 和 `shop-redis-data` 里，容器天然隔离，不碰本机 3306 和 6379 上的 java-pro 服务。
+
+历史背景：M0 曾提供两个脚本 —— `up.sh`（compose 包装，带端口预检与健康等待）和 `up-local.sh`（用 brew 的 MySQL 9.6 和 Redis 8.10 起原生实例，靠 `--no-defaults` 加独立 datadir 隔离）。两个脚本已删除，统一走 compose。等价命令是 `up -d --wait` 代替健康等待，`down -v` 代替 clean。
+
+删除脚本不解决原来的限制：Docker Desktop 引擎在本机只能从 GUI 启动，命令行拉不起来，backend 会反复 `context done`。跑任何 compose 命令前先在 GUI 里点开 Docker Desktop。M6 的 Testcontainers 和 Dockerfile 已在这条路线上跑通。
+
+本地 `./data/mysql`（约 192 MB）和 `./data/redis` 是旧原生实例留下的数据，已无脚本使用，可以直接删。`./data/upload` 仍在使用，是 M2 头像上传的落地目录。
 
 ## 4. 数据模型（13 张表，V1__init.sql）
 

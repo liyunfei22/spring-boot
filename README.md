@@ -30,17 +30,14 @@
 
 ## 快速开始
 
-基础设施有两条等价路线，二选一。两者的端口（3308 和 6381）、账号（root/root123456）、库名（`shop_db` 和 `shop_test`）完全一致，
-所以 `application-local.yml` 不需要任何改动，可以随时互换。
-
-### 路线 A：Docker（首选，与生产一致）
+基础设施只有 Docker Compose 一条路线。端口（3308 和 6381）、账号（root/root123456）、库名（`shop_db` 和 `shop_test`）都固定在 `docker-compose.yml` 里，`application-local.yml` 直接对应，不需要改动。
 
 ```bash
-# 0) 前置：Docker Desktop 已启动（必须在 GUI 里点开，命令行 open -a Docker 可能拉不起引擎）
+# 0) 前置：Docker Desktop 已启动（必须在 GUI 里点开，命令行 open -a Docker 拉不起引擎）
 open -a Docker
 
-# 1) 拉起基础设施并等待健康检查通过
-./up.sh
+# 1) 拉起基础设施，--wait 会等到 healthcheck 通过才返回
+docker compose up -d --wait
 
 # 2) 启动应用（Flyway 会自动建表 + 灌种子数据）
 ./mvnw spring-boot:run
@@ -53,35 +50,29 @@ open -a Docker
 
 # 跑测试
 ./mvnw test
-
-# 其它基础设施操作
-./up.sh status   # 查看容器状态
-./up.sh down     # 停止（保留数据）
-./up.sh clean    # 停止并删数据卷（下次启动重新 Flyway 建表）
 ```
 
-### 路线 B：本机原生实例（Docker 不可用时的等价替代）
-
-用 brew 已装的 MySQL 和 Redis，在 3308 和 6381 上各起一套独立实例（`--no-defaults` 加独立 datadir，
-与本机 java-pro 在用的 3306 和 6379 完全隔离），数据落在项目内 `./data/`（已 gitignore）。
+基础设施的其它操作：
 
 ```bash
-./up-local.sh          # 起 MySQL(3308) + Redis(6381)，首次会自动 initialize + 建库
-./mvnw spring-boot:run # 或直接在 IDEA 里 Run ShopApplication
-
-./up-local.sh status   # 查看状态
-./up-local.sh down     # 停止（保留数据）
-./up-local.sh clean    # 停止并删除 ./data（下次重新初始化 + Flyway 重建表）
+docker compose ps              # 查看容器状态与 healthy
+docker compose down            # 停止（保留数据卷）
+docker compose down -v         # 停止并删数据卷（下次启动重新 Flyway 建表）
+docker compose logs -f mysql   # 排查启动失败
 ```
 
-与路线 A 的唯一差异是 MySQL 版本：本机 brew 是 9.6，compose 里是 8.4。用 9.6 启动时 Flyway 会打一条 WARN：
-`Flyway upgrade recommended: MySQL 9.6 is newer than this version of Flyway`。这条告警不影响使用，只说明这个版本组合没经过官方测试。
-M6 的 Testcontainers 也用 8.4 镜像，和生产保持一致。
+应用也跑在容器里时（M6），叠加 `compose.app.yml`：
 
-### 连接信息（两条路线相同）
+```bash
+docker compose -f docker-compose.yml -f compose.app.yml up -d --build
+```
+
+### 连接信息
 
 数据库：`localhost:3308`，账号 `root / root123456`，库 `shop_db`（测试库 `shop_test`）。
 Redis：`localhost:6381`，无密码，db0。
+
+> M0 曾提供 `up.sh`（compose 包装，带端口预检和健康等待）和 `up-local.sh`（用 brew 的 MySQL 和 Redis 起原生实例，Docker 不可用时的替代），两个脚本已删除，统一用 compose 原生命令。等价关系：`up -d --wait` 代替 `up.sh` 的健康等待，`down -v` 代替 `clean`。原生实例路线不再提供，本地开发必须有可用的 Docker 引擎。
 
 ## 目录结构
 
@@ -89,7 +80,7 @@ Redis：`localhost:6381`，无密码，db0。
 spring-boot/
 ├── pom.xml                      # 单模块；只放当前里程碑需要的依赖，逐阶段增补
 ├── docker-compose.yml           # mysql:8.4(3308) + redis:7.4(6381)
-├── up.sh                        # 一键起中间件 + 健康等待 + 端口预检
+├── compose.app.yml              # 叠加应用服务（M6），与 docker-compose.yml 一起用
 ├── docker/mysql/init/01-init.sql# 只建库；建表交给 Flyway
 ├── docs/architecture.md         # 版本矩阵、表设计、并发与一致性方案、坑清单
 ├── docs/mysql-table-design-spec.md # 公司《MySQL 表设计规范》本地副本（DDL 唯一准绳）
@@ -129,7 +120,7 @@ spring-boot/
 
 ## M0 验收清单（已全部通过）
 
-- [x] 基础设施就绪：`./up.sh`（Docker）或 `./up-local.sh`（本机实例），3308 和 6381 可连
+- [x] 基础设施就绪：`docker compose up -d --wait`（M0 当时走的是已删除的 `up-local.sh` 原生实例路线），3308 和 6381 可连
 - [x] 应用启动成功，日志里能看到 Flyway `Migrating schema shop_db to version "1 - init"` / `"2 - seed"` → `Successfully applied 2 migrations`
 - [x] `curl localhost:8090/api/v1/ping` 返回 `status: UP`、`tableCount: 14`（13 张业务表加 `flyway_schema_history`）、`productCount: 8`，Redis 读写回环成功
 - [x] `http://localhost:8090/swagger-ui.html` → 302 到 `/swagger-ui/index.html`（200），能看到“00-健康探针”分组
@@ -155,7 +146,7 @@ spring-boot/
 
 ## M2 验收清单（已全部通过）
 
-> 本阶段必须端到端验证，走 `./up-local.sh` 加真实 MySQL 和 Redis。单测覆盖不了“logout 后旧 token 失效”这类跨请求行为。
+> 本阶段必须端到端验证，连真实 MySQL 和 Redis（`docker compose up -d --wait`）。单测覆盖不了“logout 后旧 token 失效”这类跨请求行为。
 
 - [x] USER 访问 `/api/v1/admin/**` → 403 JSON（`code=403 / 无访问权限`）；ADMIN → 200
 - [x] 无 token 访问受保护接口 → 401 JSON（`code=401`）
@@ -226,11 +217,10 @@ spring-boot/
 
 | 现象 | 原因与解法 |
 |---|---|
-| `docker: command not found` | Docker Desktop 的 CLI 没进 PATH。用 `/Applications/Docker.app/Contents/Resources/bin/docker`，或在 Docker Desktop 设置里勾选“Install CLI tools in system PATH”。`up.sh` 已自动探测多个路径。 |
-| `./up.sh` 报守护进程未运行 | Docker Desktop 必须在 GUI 里启动过，首次启动要接受条款。`open -a Docker`、`open -b com.docker.docker`、`docker desktop start` 在无 GUI 的会话里都拉不起引擎，backend 日志反复 `context done` 后自杀。解法：手点图标，或直接用 `./up-local.sh` 走路线 B。 |
-| Flyway WARN：`MySQL 9.6 is newer than this version of Flyway` | 路线 B 用本机 brew MySQL 9.6，而 Flyway 11.7.2 官方只测到 8.1。仅告警，功能正常。介意就切路线 A（mysql:8.4）。 |
-| 第二个 mysqld 起不来，或端口串台 | 本机已有 brew 服务在 3306 和 33060。`up-local.sh` 用 `--no-defaults --mysqlx=OFF --port=3308 --socket=./data/mysql.sock` 与它隔离。不要去掉 `--no-defaults`，否则会读到 `/opt/homebrew/etc/my.cnf` 里的 datadir。 |
+| `docker: command not found` | Docker Desktop 的 CLI 没进 PATH。用 `/Applications/Docker.app/Contents/Resources/bin/docker`，或在 Docker Desktop 设置里勾选“Install CLI tools in system PATH”。 |
+| compose 报守护进程未运行 | Docker Desktop 必须在 GUI 里启动过，首次启动要接受条款。`open -a Docker`、`open -b com.docker.docker`、`docker desktop start` 在无 GUI 的会话里都拉不起引擎，backend 日志反复 `context done` 后自杀。解法：手点图标。原生实例的替代脚本已删除，这一步绕不过去。 |
+| Flyway WARN：`MySQL 9.6 is newer than this version of Flyway` | 只有连本机 brew MySQL 9.6 才会出现，Flyway 11.7.2 官方只测到 8.1。仅告警，功能正常。compose 里固定用 mysql:8.4，走 compose 不会遇到。 |
 | Flyway `Unsupported Database: MySQL` | 少了 `flyway-mysql` 依赖。 |
 | 时间差 8 小时 | MySQL 容器没设 `--default-time-zone=+08:00`，或 JDBC URL 缺 `serverTimezone=Asia/Shanghai`。 |
 | `mvn` 卡在 `Downloading ...maven-metadata.xml` | 本机 `~/.m2/settings.xml` 的镜像指向公司内网 Nexus，首次解析插件前缀要拉一堆大 metadata，属正常慢。等它跑完，或用 `-o` 离线。 |
-| 端口冲突，`APPLICATION FAILED TO START` | 见上面端口表。本项目固定 8090、8091、3308、6381。 |
+| 端口冲突，`APPLICATION FAILED TO START` | 见上面端口表。本项目固定 8090、8091、3308、6381。先用 `lsof -nP -iTCP:3308 -sTCP:LISTEN` 查占用方：本机 java-pro 用 3306 和 6379，java_admin 用 3307 和 6380。 |

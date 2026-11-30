@@ -49,6 +49,8 @@ public class SecurityConfig {
                         // 公开
                         .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
                         .requestMatchers("/api/v1/ping").permitAll()
+                        // 前端演示页（static/index.html）公开，页面里的接口调用仍走各自的鉴权规则
+                        .requestMatchers("/", "/index.html", "/favicon.ico").permitAll()
                         // C 端浏览（分类树 / 商品列表 / 商品详情）公开
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories/**", "/api/v1/products/**").permitAll()
                         .requestMatchers("/uploads/**").permitAll()
