@@ -3,7 +3,7 @@
 # 激活方式： java -jar shop.jar --spring.profiles.active=docker   或   环境变量 SPRING_PROFILES_ACTIVE
 # =============================================================================
 server:
-  port: 8090                      # 业务端口（8080 被 java-pro 占用，全项目统一错开）
+  port: 8080                      # 业务端口（8080 被 java-pro 占用，全项目统一错开）
   shutdown: graceful              # 优雅停机：等 in-flight 请求处理完再关，配合下面的超时
   servlet:
     encoding:
