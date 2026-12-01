@@ -3,6 +3,7 @@ package com.liyf.shop;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
  * 应用入口。
@@ -20,6 +21,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  */
 @SpringBootApplication
 @MapperScan("com.liyf.shop.**.mapper")
+// 扫描并注册所有 @ConfigurationProperties 类（AppProperties、JwtProperties），否则注入时找不到 Bean
+@ConfigurationPropertiesScan
 public class ShopApplication {
 
     public static void main(String[] args) {

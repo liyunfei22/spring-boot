@@ -95,6 +95,12 @@ springdoc:
     display-request-duration: true
   default-produce-media-type: application/json
 
+# ---------------- JWT（M2 鉴权，JwtProperties 按 jwt 前缀绑定） ----------------
+jwt:
+  secret: ${JWT_SECRET:shop-learning-jwt-secret-key-0123456789abcdef}  # HS256 要求至少 32 字节；生产用环境变量注入
+  access-token-minutes: 30
+  refresh-token-days: 7
+
 # ---------------- 业务自定义配置（M1 会用 @ConfigurationProperties("app") 绑定成类型安全的对象） ----------------
 app:
   upload:
