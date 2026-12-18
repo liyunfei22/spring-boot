@@ -12,8 +12,8 @@ services:
     container_name: shop-app
     restart: unless-stopped
     ports:
-      - "8090:8090"   # 业务
-      - "8092:8091"   # 管理（容器内 8091，宿主 8091 已被 java_admin 的 seata 占用，故映射到 8092）
+      - "8080:8080"   # 业务
+      - "8091:8091"   # 管理
     environment:
       SPRING_PROFILES_ACTIVE: docker
     depends_on:

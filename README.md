@@ -1,7 +1,7 @@
 # shop：Spring Boot 单体电商下单项目
 
 > 这是一个刻意做成单体的学习项目。它不碰微服务和分布式事务，只把一个 Spring Boot Web 工程该有的规范亲手做一遍。
-> 微服务那套我们已经在同机的 [`java_admin`](../java_admin) 里练过，两个项目互补，端口和库全部错开。
+> 微服务那套我们已经在同机的 [`java_admin`](../java_admin) 里练过，两个项目互补，数据库各自独立。
 
 ## 技术栈
 
@@ -18,19 +18,21 @@
 | 交付（M6） | 多阶段 Dockerfile、docker compose 一键起 |
 | 明确不引入 | Nacos、Gateway、OpenFeign、MQ、Seata、Sentinel、配置中心 |
 
-## 端口与资源（与本机其他项目错开）
+## 端口与资源
 
-| 资源 | 本项目 | 已占用 |
-|---|---|---|
-| 应用（业务） | 8090 | 8080 java-pro、8081～8086 和 8089 java_admin |
-| 应用（管理端点） | 8091 | 无 |
-| MySQL | 3308 | 3306 java-pro、3307 java_admin |
-| Redis | 6381 | 6379 java-pro、6380 java_admin |
-| 数据库 | `shop_db`、`shop_test` | sys_db、order_db 和 product_db |
+使用标准端口。本机若有其它服务占用，先停掉占用方，或改 compose 映射和 yml 默认值。
+
+| 资源 | 端口 / 名称 |
+|---|---|
+| 应用（业务） | 8080 |
+| 应用（管理端点） | 8091 |
+| MySQL | 3306 |
+| Redis | 6379 |
+| 数据库 | `shop_db`、`shop_test` |
 
 ## 快速开始
 
-基础设施只有 Docker Compose 一条路线。端口（3308 和 6381）、账号（root/root123456）、库名（`shop_db` 和 `shop_test`）都固定在 `docker-compose.yml` 里，`application-local.yml` 直接对应，不需要改动。
+基础设施只有 Docker Compose 一条路线。端口（3306 和 6379）、账号（root/root123456）、库名（`shop_db` 和 `shop_test`）都固定在 `docker-compose.yml` 里，`application-local.yml` 直接对应，不需要改动。
 
 ```bash
 # 0) 前置：Docker Desktop 已启动（必须在 GUI 里点开，命令行 open -a Docker 拉不起引擎）
@@ -43,8 +45,8 @@ docker compose up -d --wait
 ./mvnw spring-boot:run
 
 # 3) 验收
-#   Swagger UI : http://localhost:8090/swagger-ui.html
-#   冒烟探针   : http://localhost:8090/api/v1/ping   （一次请求验证 MySQL + Flyway + Redis）
+#   Swagger UI : http://localhost:8080/swagger-ui.html
+#   冒烟探针   : http://localhost:8080/api/v1/ping   （一次请求验证 MySQL + Flyway + Redis）
 #   健康检查   : http://localhost:8091/actuator/health
 #   指标       : http://localhost:8091/actuator/prometheus
 
@@ -69,8 +71,8 @@ docker compose -f docker-compose.yml -f compose.app.yml up -d --build
 
 ### 连接信息
 
-数据库：`localhost:3308`，账号 `root / root123456`，库 `shop_db`（测试库 `shop_test`）。
-Redis：`localhost:6381`，无密码，db0。
+数据库：`localhost:3306`，账号 `root / root123456`，库 `shop_db`（测试库 `shop_test`）。
+Redis：`localhost:6379`，无密码，db0。
 
 > M0 曾提供 `up.sh`（compose 包装，带端口预检和健康等待）和 `up-local.sh`（用 brew 的 MySQL 和 Redis 起原生实例，Docker 不可用时的替代），两个脚本已删除，统一用 compose 原生命令。等价关系：`up -d --wait` 代替 `up.sh` 的健康等待，`down -v` 代替 `clean`。原生实例路线不再提供，本地开发必须有可用的 Docker 引擎。
 
@@ -79,7 +81,7 @@ Redis：`localhost:6381`，无密码，db0。
 ```
 spring-boot/
 ├── pom.xml                      # 单模块；只放当前里程碑需要的依赖，逐阶段增补
-├── docker-compose.yml           # mysql:8.4(3308) + redis:7.4(6381)
+├── docker-compose.yml           # mysql:8.4(3306) + redis:7.4(6379)
 ├── compose.app.yml              # 叠加应用服务（M6），与 docker-compose.yml 一起用
 ├── docker/mysql/init/01-init.sql# 只建库；建表交给 Flyway
 ├── docs/architecture.md         # 版本矩阵、表设计、并发与一致性方案、坑清单
@@ -97,7 +99,7 @@ spring-boot/
     │   │   └── infra/storage/   # 文件存储抽象（M2）
     │   └── resources
     │       ├── application.yml           # 公共配置
-    │       ├── application-local.yml     # 本机：3308 / 6381
+    │       ├── application-local.yml     # 本机：3306 / 6379
     │       ├── application-docker.yml    # 容器内：mysql / redis
     │       ├── db/migration/V*.sql       # Flyway 迁移脚本（只能往前加，不改历史）
     │       └── mapper/**/*.xml           # 复杂 SQL（联表、对账）
@@ -120,10 +122,10 @@ spring-boot/
 
 ## M0 验收清单（已全部通过）
 
-- [x] 基础设施就绪：`docker compose up -d --wait`（M0 当时走的是已删除的 `up-local.sh` 原生实例路线），3308 和 6381 可连
+- [x] 基础设施就绪：`docker compose up -d --wait`（M0 当时走的是已删除的 `up-local.sh` 原生实例路线），3306 和 6379 可连
 - [x] 应用启动成功，日志里能看到 Flyway `Migrating schema shop_db to version "1 - init"` / `"2 - seed"` → `Successfully applied 2 migrations`
-- [x] `curl localhost:8090/api/v1/ping` 返回 `status: UP`、`tableCount: 14`（13 张业务表加 `flyway_schema_history`）、`productCount: 8`，Redis 读写回环成功
-- [x] `http://localhost:8090/swagger-ui.html` → 302 到 `/swagger-ui/index.html`（200），能看到“00-健康探针”分组
+- [x] `curl localhost:8080/api/v1/ping` 返回 `status: UP`、`tableCount: 14`（13 张业务表加 `flyway_schema_history`）、`productCount: 8`，Redis 读写回环成功
+- [x] `http://localhost:8080/swagger-ui.html` → 302 到 `/swagger-ui/index.html`（200），能看到“00-健康探针”分组
 - [x] `curl localhost:8091/actuator/health` 返回 `{"status":"UP"}`，components 里含 `db`（MySQL）与 `redis`（8.10.0）
 - [x] `curl localhost:8091/actuator/prometheus` 有指标，且包含 `http_server_requests_seconds_count{uri="/api/v1/ping"}`
 - [x] `./mvnw test` 全绿（SmokeTest 4 项）
@@ -204,14 +206,12 @@ spring-boot/
 ## M6 验收清单（已全部通过）
 
 - [x] `./mvnw verify` 全绿：27 项单测和切片测试，加 `OrderFlowIntegrationIT`（Testcontainers 拉起真实的 MySQL 8.4 和 Redis 7.4，走完整用户旅程）
-- [x] `docker compose -f docker-compose.yml -f compose.app.yml up -d --build` 成功起全套（app 8090、mysql 3308、redis 6381）
+- [x] `docker compose -f docker-compose.yml -f compose.app.yml up -d --build` 成功起全套（app 8080、mysql 3306、redis 6379）
 - [x] 容器内走完“注册→登录→加购→下单→支付→发货→收货→通知”全流程
 - [x] 容器 `restart` 后数据仍在（订单、商品、种子数据都持久化在数据卷里）
 - [x] JaCoCo 覆盖率报告生成于 `target/site/jacoco/index.html`
 
 新增：多阶段 `Dockerfile`、`compose.app.yml`、`.dockerignore`、`ProductControllerSliceTest`（切片）、`OrderFlowIntegrationIT`（Testcontainers 集成）。
-
-> Docker 路线下管理端点的宿主端口改为 8092，容器内仍是 8091。原因是宿主 8091 被 java_admin 的 seata 占用。
 
 ## 常见坑（踩过的都记在这里）
 
@@ -223,4 +223,4 @@ spring-boot/
 | Flyway `Unsupported Database: MySQL` | 少了 `flyway-mysql` 依赖。 |
 | 时间差 8 小时 | MySQL 容器没设 `--default-time-zone=+08:00`，或 JDBC URL 缺 `serverTimezone=Asia/Shanghai`。 |
 | `mvn` 卡在 `Downloading ...maven-metadata.xml` | 本机 `~/.m2/settings.xml` 的镜像指向公司内网 Nexus，首次解析插件前缀要拉一堆大 metadata，属正常慢。等它跑完，或用 `-o` 离线。 |
-| 端口冲突，`APPLICATION FAILED TO START` | 见上面端口表。本项目固定 8090、8091、3308、6381。先用 `lsof -nP -iTCP:3308 -sTCP:LISTEN` 查占用方：本机 java-pro 用 3306 和 6379，java_admin 用 3307 和 6380。 |
+| 端口冲突，`APPLICATION FAILED TO START` | 见上面端口表。本项目用 8080、8091、3306、6379。先用 `lsof -nP -iTCP:3306 -sTCP:LISTEN` 查占用方，停掉占用服务或改端口。 |

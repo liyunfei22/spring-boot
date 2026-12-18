@@ -6,9 +6,7 @@
 #   停止： docker compose down          （保留数据卷）
 #   清空： docker compose down -v       （连数据一起删，下次重新 Flyway 建表）
 #
-# 端口刻意与本机其它项目错开：
-#   3306 -> java-pro   3307 -> java_admin   3308 -> 本项目
-#   6379 -> java-pro   6380 -> java_admin   6381 -> 本项目
+# 端口：使用标准端口 3306 / 6379。本机若有其它服务占用，先停掉或改映射。
 # =============================================================================
 name: shop-infra
 
@@ -18,7 +16,7 @@ services:
     container_name: shop-mysql
     restart: unless-stopped
     ports:
-      - "3308:3306"          # 宿主 3308 -> 容器 3306（容器内永远是标准端口）
+      - "3306:3306"          # 宿主 3306 -> 容器 3306
     environment:
       MYSQL_ROOT_PASSWORD: root123456
       TZ: Asia/Shanghai
@@ -45,7 +43,7 @@ services:
     container_name: shop-redis
     restart: unless-stopped
     ports:
-      - "6381:6379"
+      - "6379:6379"
     command:
       - redis-server
       - --appendonly yes               # 开 AOF，重启不丢缓存/黑名单/幂等键

@@ -12,8 +12,8 @@ import org.springframework.context.annotation.Configuration;
  *
  * <p>访问入口：
  * <ul>
- *   <li>UI:      http://localhost:8090/swagger-ui.html</li>
- *   <li>JSON:    http://localhost:8090/v3/api-docs</li>
+ *   <li>UI:      http://localhost:8080/swagger-ui.html</li>
+ *   <li>JSON:    http://localhost:8080/v3/api-docs</li>
  * </ul>
  *
  * <p>M2 加安全时，这里会再补一个 {@code SecurityScheme(HTTP bearer JWT)}，

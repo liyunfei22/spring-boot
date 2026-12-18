@@ -1,11 +1,11 @@
 # =============================================================================
-# local：本机开发。连 docker compose 起的 MySQL(3308) / Redis(6381)
+# local：本机开发。连 docker compose 起的 MySQL(3306) / Redis(6379)
 # 敏感值一律用 ${ENV:默认值} 形式，方便后面切到容器/CI 时不改代码
 # =============================================================================
 spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3308}/${MYSQL_DB:shop_db}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true&useServerPrepStmts=true
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:shop_db}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true&useServerPrepStmts=true
     username: ${MYSQL_USER:root}
     password: ${MYSQL_PASSWORD:root123456}
     hikari:
@@ -20,7 +20,7 @@ spring:
   data:
     redis:
       host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6381}
+      port: ${REDIS_PORT:6379}
       database: ${REDIS_DB:0}
       password: ${REDIS_PASSWORD:}
       timeout: 3s

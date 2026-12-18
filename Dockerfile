@@ -14,7 +14,7 @@ RUN mvn -B -q -DskipTests package
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /app/target/shop.jar app.jar
-EXPOSE 8090 8091
+EXPOSE 8080 8091
 ENV JAVA_OPTS=""
 # profile 由 compose 用 SPRING_PROFILES_ACTIVE=docker 注入，这里保持通用
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]

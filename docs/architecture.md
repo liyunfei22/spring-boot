@@ -35,10 +35,10 @@
 
 | 资源 | 值 | 说明 |
 |---|---|---|
-| 业务端口 | 8090 | `server.port` |
+| 业务端口 | 8080 | `server.port` |
 | 管理端口 | 8091 | `management.server.port`。Actuator 和 Prometheus 走这里，不与业务鉴权纠缠 |
-| MySQL | localhost:3308 → 容器 3306 | root/root123456，库 `shop_db`（开发）、`shop_test`（测试） |
-| Redis | localhost:6381 → 容器 6379 | 无密码，db0，AOF 开启，maxmemory 512 MB 配 allkeys-lru |
+| MySQL | localhost:3306 → 容器 3306 | root/root123456，库 `shop_db`（开发）、`shop_test`（测试） |
+| Redis | localhost:6379 → 容器 6379 | 无密码，db0，AOF 开启，maxmemory 512 MB 配 allkeys-lru |
 | 上传目录 | `./data/upload` | 通过 `/uploads/**` 静态映射对外 |
 | 日志 | `./logs/` | Tomcat access log 加应用日志 |
 
@@ -47,14 +47,14 @@
 只有 Docker Compose 一条路线，直接用原生命令，不再包一层脚本：
 
 ```bash
-docker compose up -d --wait    # 起 mysql:8.4(3308) + redis:7.4(6381)，等 healthcheck 通过才返回
+docker compose up -d --wait    # 起 mysql:8.4(3306) + redis:7.4(6379)，等 healthcheck 通过才返回
 docker compose ps              # 查看状态与 healthy
 docker compose down            # 停止，保留数据卷
 docker compose down -v         # 连数据卷一起删，下次启动由 Flyway 重新建表
 docker compose logs -f mysql   # 排查启动失败
 ```
 
-数据落在 docker volume `shop-mysql-data` 和 `shop-redis-data` 里，容器天然隔离，不碰本机 3306 和 6379 上的 java-pro 服务。
+数据落在 docker volume `shop-mysql-data` 和 `shop-redis-data` 里。compose 把宿主 3306 和 6379 映射进容器，本机若有其它服务占用这两个端口，先停掉。
 
 历史背景：M0 曾提供两个脚本 —— `up.sh`（compose 包装，带端口预检与健康等待）和 `up-local.sh`（用 brew 的 MySQL 9.6 和 Redis 8.10 起原生实例，靠 `--no-defaults` 加独立 datadir 隔离）。两个脚本已删除，统一走 compose。等价命令是 `up -d --wait` 代替健康等待，`down -v` 代替 clean。
 
@@ -150,7 +150,7 @@ TTL 30 分钟加随机抖动（防雪崩），空值缓存 60 s（防穿透）�
 
 | 阶段 | 验收 |
 |---|---|
-| M0 | 已通过：3308 和 6381 可连；Flyway 应用 V1、V2（`flyway_schema_history` 2 行 `success=1`）；`/api/v1/ping` 返回 `UP`，且 `tableCount=14`、`productCount=8`、Redis 读写回环成功；Swagger UI 200；`8091/actuator/health` UP（含 db 和 redis 组件）；`/actuator/prometheus` 有 `http_server_requests_seconds_count{uri="/api/v1/ping"}`；`./mvnw test` 4/4 绿；启动耗时 1.8 s |
+| M0 | 已通过：3306 和 6379 可连；Flyway 应用 V1、V2（`flyway_schema_history` 2 行 `success=1`）；`/api/v1/ping` 返回 `UP`，且 `tableCount=14`、`productCount=8`、Redis 读写回环成功；Swagger UI 200；`8091/actuator/health` UP（含 db 和 redis 组件）；`/actuator/prometheus` 有 `http_server_requests_seconds_count{uri="/api/v1/ping"}`；`./mvnw test` 4/4 绿；启动耗时 1.8 s |
 | M1 | 已通过：三类异常（参数非法 400、业务异常 1000、未捕获 500）都返回统一 `R` 且带 traceId；`X-Trace-Id` 加 MDC 让同一请求的多条日志可串起；`create_time/update_time/create_by/update_by` 由 `MyMetaObjectHandler` 自动填充；Long 序列化为 String；`./mvnw test` 14/14 绿 |
 | M2 | 已通过：USER 访问 `/admin/**` 返回 403 JSON；无 token 返回 401 JSON；logout 后旧 access 立即失效；refresh 轮换后旧 refresh 失效；连续 5 次错密锁 10 分钟；头像上传后 `/uploads/...` 返回 200 |
 | M3 | 已通过：改商品后首次 GET miss、二次 hit（写后失效生效，Redis 可见）；分页、排序、关键字正确；下架商品不出现在 C 端列表；CSV 导出中文不乱码（UTF-8 BOM）；无权限写操作 403 |
@@ -181,4 +181,4 @@ TTL 30 分钟加随机抖动（防雪崩），空值缓存 60 s（防穿透）�
 | `@MapperScan` 放启动类，切片测试报 Mapper 缺 SqlSessionFactory | `@WebMvcTest` 会加载启动类，从而注册 `@MapperScan` 的 Mapper，但切片没有 MyBatis 自动装配。把 `@MapperScan` 挪到普通 `@Configuration`（切片不加载），启动类只留 `@SpringBootApplication` |
 | `@WebMvcTest` 切片上下文缺 `AppProperties`，或扫进 `JwtAuthenticationFilter` | `@ConfigurationPropertiesScan` 在切片不生效，切片也会扫进 `@Component` 的 Filter。切片测试里加 `@EnableConfigurationProperties(AppProperties.class)` 和 `@MockitoBean JwtAuthenticationFilter` |
 | Docker Desktop 拉镜像报 `docker-credential-osxkeychain not found` | CLI 不在 PATH，也不带 credential helper 目录。把 `/Applications/Docker.app/Contents/Resources/bin` 加进 `$PATH` |
-| Docker 起 app 时宿主 8091 端口冲突（`port is already allocated`） | java_admin 的 seata 容器暴露了 8091，Docker Desktop 的端口转发把宿主 8091 占了。`compose.app.yml` 改映射 `8092:8091`，容器内仍是 8091 |
+| Docker 起 app 时宿主端口冲突（`port is already allocated`） | 宿主端口被其它容器或服务占用。用 `lsof -nP -iTCP:8091 -sTCP:LISTEN` 查占用方，停掉它，或在 `compose.app.yml` 改宿主侧映射 |
